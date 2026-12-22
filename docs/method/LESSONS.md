@@ -45,6 +45,10 @@ project's notes. How they travel: `README.md`.
   self-check and fallback: a failed experiment then costs no extra build.
 - A CI job cancelled for want of a runner: rerun only the failed jobs
   (`POST actions/runs/<id>/rerun-failed-jobs`), don't re-push.
+- A cloud session with a proxy-held Cloudflare token can make a Pages
+  project and domain by API, but `wrangler pages deploy` fails (8000013):
+  its upload carries a one-time token that the proxy overwrites. Deploy
+  from CI.
 - Fast-forward `main` only (check `git merge-base --is-ancestor`).
 - A new test for a fix: break the fix once and run it; it must fail (new
   tests have passed with and without the fix). In widget tests

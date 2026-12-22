@@ -16,5 +16,8 @@ Every request, numbered. `[ ]` planned, `[~]` in progress, `[x]` done
   → 0.1.0 · 2026-12-22
 - [x] **1.5 Openings, middlegames and endings** for the openings you use:
   16 openings, 44 lines, 4,386 puzzles. → 0.1.0 · 2026-12-22
-- [~] **1.6 Hosted on the Darkroom domain**, the way Duel is.
-- [~] **1.7 Planner** filled with issues, questions and ideas.
+- [~] **1.6 Hosted on the Darkroom domain**, the way Duel is: Cloudflare
+  project, address and CI are ready; waiting on two repo secrets, one DNS
+  record and the first push to `main`.
+- [x] **1.7 Planner** filled with issues, questions and ideas (link in
+  CLAUDE.md). → 2026-12-22

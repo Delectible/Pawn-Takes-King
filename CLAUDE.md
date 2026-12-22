@@ -8,7 +8,7 @@ matching topic in `LESSONS.md`). Run `docs/method/catch_up.sh` at the start.
 This page wins where they differ.
 
 ## This project
-- Planner: PLANNER_LINK. Do a round at the start (its README).
+- Planner: https://claude.ai/artifact/NSuEb1tkMTM1cKWrjrwNmM. Do a round at the start (its README).
 - Tests on: not said yet (a question on the planner). Assume a phone browser first.
 - **"push"** (proposed, for Luca to confirm) = checks below, version and
   changelog, fast-forward `main` to the work branch, push. CI then tests,

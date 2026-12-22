@@ -5,7 +5,8 @@ Newest first. The bold part is the entry's id: keep it exactly when copying.
 - **2026-12-22, Pawn-Takes-King, 1** Pawn Takes King joined (PEERS). Lessons:
   a null-aware map key crashes the web compiler; build for the web before
   calling a change done; pin a page's main button; a widget test needs
-  `runAsync` for big assets (LESSONS).
+  `runAsync` for big assets; Pages can't be deployed from a cloud session
+  (LESSONS).
 - **2026-12-22, Duel, 5** Menus that jump while they open, boxes that close
   empty, and testing an animation frame by frame (LESSONS).
 - **2026-12-22, Darkroom, 4** Planner: a Bugs tab. Bugs are items with

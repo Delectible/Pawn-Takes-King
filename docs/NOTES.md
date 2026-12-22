@@ -68,4 +68,10 @@ isolation for the WebAssembly renderer. CI (`.github/workflows/build.yml`)
 deploys from `main` when the repo has `CLOUDFLARE_API_TOKEN` and
 `CLOUDFLARE_ACCOUNT_ID`. The Pages token can't edit DNS: a new address is
 confirmed once in the Cloudflare dashboard (Pages > project > Custom
-domains).
+domains). **A cloud session can't run `wrangler pages deploy` itself:** the
+upload uses a one-time token that the session's proxy replaces with the
+saved one (error 8000013). Deploy through CI.
+
+A copy to try before the site is up: https://claude.ai/artifact/PB7AEv5WgyadMtrXVtkcvx
+(built with `--no-web-resources-cdn`, the `<base>` tag taken out, the
+symbols and unused renderers removed).
