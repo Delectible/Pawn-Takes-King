@@ -146,13 +146,12 @@ project's notes. How they travel: `README.md`.
 - **An ignore rule drops files silently.** After adding a folder, run
   `git check-ignore -v` on what's in it.
 - **A site inside its Worker** (packed, 3 MB in all) is how Claude's cloud
-  publishes: the separate file upload gets a 401 there.
-- `wrangler pages deploy` fails there the same way (8000013): most likely the
-  proxy overwrites the upload's one-time token. Pack the site as above, or
-  deploy from CI if it's bigger.
-- A new web address drops a few percent of connections from a cloud session
-  at first (502 on CONNECT; gone within about 2.5 hours). Retry live checks,
-  and compare with an older address before blaming the app.
+  publishes. With a proxy-held Cloudflare token, `wrangler pages deploy`
+  (8000013) and a Worker's separate file upload (401) both fail: most likely
+  the proxy overwrites their one-time token. Bigger sites deploy from CI.
+- **A new web address** drops a few percent of connections from a cloud
+  session at first (502 on CONNECT; gone within about 2.5 hours). Retry live
+  checks, and compare with an older address before blaming the app.
 
 ## Flutter gotchas
 - Flutter `Image` resets its frame state on a provider change even with
