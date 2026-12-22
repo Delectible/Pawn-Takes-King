@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="A chess trainer: see two or three good paths on every move, then train on puzzles from your own games and openings.">
+  <meta name="theme-color" content="#E6E0F0" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1B1526" media="(prefers-color-scheme: dark)">
+  <!-- A prototype: not for search engines yet. -->
+  <meta name="robots" content="noindex">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Pawn Takes King">
+  <link rel="apple-touch-icon" href="icons/Icon-maskable-192.png">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Pawn Takes King">
+  <meta property="og:description" content="A chess trainer that shows you the good paths, and makes puzzles out of your own games.">
+  <meta property="og:image" content="https://chess.darkroomcamera.app/share.png">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="manifest" href="manifest.json">
+  <title>Pawn Takes King</title>
+  <style>
+    @font-face { font-family: Gabarito; font-weight: 600; src: url("assets/assets/fonts/Gabarito-SemiBold.ttf"); }
+    :root { color-scheme: light dark; --bg: light-dark(#E6E0F0, #1B1526); --ink: light-dark(#241A35, #F2EDF9); }
+    html, body {
+      margin: 0; height: 100%; background: var(--bg); overscroll-behavior: none;
+      -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+    }
+    #loading {
+      position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 18px; font: 600 20px Gabarito, system-ui, sans-serif; color: var(--ink);
+    }
+    #loading img { width: 96px; height: 96px; }
+  </style>
+</head>
+<body>
+  <div id="loading" aria-live="polite"><img src="icons/Icon-192.png" alt=""><div>Setting up the board</div></div>
+  <noscript>Pawn Takes King needs JavaScript turned on.</noscript>
+  <script>
+    // Ctrl + wheel (and a trackpad's pinch) zooms the page, as on any site.
+    window.addEventListener('wheel', function (e) {
+      if (e.ctrlKey) e.stopImmediatePropagation();
+    }, { capture: true, passive: true });
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

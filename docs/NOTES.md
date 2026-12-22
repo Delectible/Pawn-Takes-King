@@ -1,0 +1,71 @@
+# How it works, and why
+
+## Where things are
+| | |
+|---|---|
+| `lib/core/rules.dart` | `Pos`: one position, never changes. Wraps the `chess` package. |
+| `lib/core/engine*.dart` | UCI over a `Transport`: a Worker in the browser, Node in tests. |
+| `lib/core/judge.dart` | Winning chances, verdicts, choosing paths and saying why. |
+| `lib/core/repertoire.dart` | The 16 openings taught: lines, ideas, plans, endings. |
+| `lib/core/book.dart`, `puzzles.dart` | Opening names and replies; the puzzle pack. |
+| `lib/core/store.dart` | Everything saved, and when things come back. |
+| `lib/features/play` | Setting up and playing (`Game` holds the logic, no widgets). |
+| `lib/features/train` | Train tab, an opening's page, solving (`ExercisePage`). |
+| `lib/features/games` | Past games and looking back at one. |
+| `lib/ui` | Colours, the button, the board. |
+
+## Paths
+On your turn Stockfish gives its six best lines in 0.9 s. `pickPaths` keeps
+the best and up to two more that cost at most 9 points of winning chance,
+favouring another piece or another aim, so you see different ideas and not
+three versions of one. Fewer are shown when fewer are good.
+`explain` writes the reason from facts on the board (what's captured,
+attacked, guarded) and only says "winning" when the score backs it up.
+Opening a path numbers your next moves on the board; Watch it plays it out.
+
+## Verdicts and your puzzles
+Winning chance uses Lichess's published curve. What a move cost: under 2
+best, 6 good, 12 slip, 22 mistake, more a blunder. A game's moves that cost
+12 or more become puzzles, unless you were lost anyway (under 20%) or more
+than three moves were as good. Any move within 4 points of the best solves
+it. They come back after 1, 3, 7, 16, 35, 90 days; a miss starts over.
+
+## The computer
+Beginner, Casual and Improver look at twelve moves shallowly and pick by
+chance, better ones more often (`looseness`). Club and up use Stockfish's
+own `UCI_Elo`. **The names are first guesses, not measured.** The first ten
+plies come from the openings list, common replies more often, so games vary;
+practising an opening makes it play that opening's lines while it can.
+
+## Openings, middlegames, endings
+"Your openings" = picked by you plus any you've played, most played first.
+Puzzles carry their opening from Lichess's tags and are solved from the side
+you play. Few endings carry one, so they're filled up with the types an
+opening tends to give (`endThemes`): that link is a rule of thumb.
+The ideas, plans and endings are written by Claude; the moves are checked
+by Stockfish (none costs over 6 points), the words by nobody yet.
+
+## Data (all bundled, nothing is fetched)
+- Puzzles: Lichess database, CC0. `tool/build_puzzles.py` (4,386 out of the
+  first 900,000; popularity 88+, 500+ plays, rated 400 to 2300).
+- Openings: lichess-org/chess-openings, CC0. `tool/build_book_test.dart`.
+- Pieces: Chessnut by Alexis Luengas, Apache 2.0. Font: Gabarito, OFL.
+- Engine: Stockfish 19 lite, **GPL-3.0**, unmodified, in its own worker
+  (`web/engine`). Read the planner's licence item before a store release.
+
+## Saving
+`shared_preferences` (the browser's local storage): `games`, `mine`
+(puzzles), `current` (the game being played), `you`. No account, nothing
+leaves the device; clearing the site's data loses it. A list that can't be
+read is kept as `<name>.bad` and the rest loads.
+
+## Hosting
+As Duel: Cloudflare Pages on the Darkroom account, project
+`pawn-takes-king`, meant for https://chess.darkroomcamera.app (a name that
+survives renaming the app). `web/` holds only our files; no service worker,
+so the site is always the newest build. `_headers` turns on cross-origin
+isolation for the WebAssembly renderer. CI (`.github/workflows/build.yml`)
+deploys from `main` when the repo has `CLOUDFLARE_API_TOKEN` and
+`CLOUDFLARE_ACCOUNT_ID`. The Pages token can't edit DNS: a new address is
+confirmed once in the Cloudflare dashboard (Pages > project > Custom
+domains).

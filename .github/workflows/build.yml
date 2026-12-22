@@ -1,0 +1,55 @@
+name: Build
+# As Duel's: only main builds, one build per batch; docs never do.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, flutter-version: 3.47.8, cache: true }
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze
+      - run: flutter test
+
+  # The site, on Cloudflare Pages (project pawn-takes-king; docs/NOTES.md,
+  # Hosting). Without the two Cloudflare secrets it builds and says so.
+  web:
+    needs: check
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, flutter-version: 3.47.8, cache: true }
+      - run: flutter pub get --enforce-lockfile
+      - run: |
+          flutter build web --release --wasm --build-number=${{ github.run_number }}
+          rm -f build/web/.last_build_id
+          test -f build/web/_headers && test -f build/web/engine/stockfish-19-lite-single.wasm
+      - uses: actions/upload-artifact@v4
+        with: { name: web, path: build/web/, include-hidden-files: true }
+      - name: Look for the Cloudflare token
+        id: cf
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -n "$TOKEN" ] && [ -n "$ACCOUNT" ]; then echo "ok=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::No CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID secrets: the site isn't deployed."; fi
+      - name: Deploy to Cloudflare Pages
+        if: steps.cf.outputs.ok == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@3 pages deploy build/web --project-name pawn-takes-king --branch main --commit-dirty=true

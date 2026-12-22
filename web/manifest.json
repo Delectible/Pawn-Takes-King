@@ -1,0 +1,15 @@
+{
+  "name": "Pawn Takes King",
+  "short_name": "Pawn Takes King",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#E6E0F0",
+  "theme_color": "#E6E0F0",
+  "description": "A chess trainer that shows you the good paths.",
+  "icons": [
+    { "src": "icons/Icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/Icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/Icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/Icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

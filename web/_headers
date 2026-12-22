@@ -1,0 +1,17 @@
+# Cloudflare Pages headers, as Duel's. Everything is checked each time (an
+# unchanged file is a quick 304), so a build is never half old. COOP / COEP
+# give the WebAssembly renderer its own thread.
+/*
+  Cache-Control: no-cache
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: credentialless
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+
+# Only these are big and only change by name or with Flutter itself.
+/engine/*
+  ! Cache-Control
+  Cache-Control: public, max-age=604800
+/canvaskit/*
+  ! Cache-Control
+  Cache-Control: public, max-age=604800

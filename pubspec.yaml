@@ -1,0 +1,44 @@
+name: pawn_takes_king
+description: >-
+  A chess trainer: play the computer with two or three good paths shown,
+  then train on puzzles from your own games and openings.
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.12.0
+  flutter: ">=3.47.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # The rules of chess, FEN and SAN (pure Dart, BSD).
+  chess: ^0.8.1
+  # The pieces (assets/pieces, Chessnut, Apache 2.0).
+  flutter_svg: ^2.0.0
+  # Games, puzzles and choices, kept on this device.
+  shared_preferences: ^2.5.5
+  # The browser's Worker, for Stockfish (lib/core/engine_web.dart).
+  web: ^1.1.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/pieces/
+    - assets/data/
+  fonts:
+    # Gabarito (OFL, assets/fonts/OFL.txt), static weights cut from the
+    # variable font with fontTools.
+    - family: Gabarito
+      fonts:
+        - asset: assets/fonts/Gabarito-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Gabarito-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Gabarito-ExtraBold.ttf
+          weight: 800

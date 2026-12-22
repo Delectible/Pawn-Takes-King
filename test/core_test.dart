@@ -1,0 +1,235 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pawn_takes_king/core/book.dart';
+import 'package:pawn_takes_king/core/engine.dart';
+import 'package:pawn_takes_king/core/judge.dart';
+import 'package:pawn_takes_king/core/puzzles.dart';
+import 'package:pawn_takes_king/core/repertoire.dart';
+import 'package:pawn_takes_king/core/rules.dart';
+import 'package:pawn_takes_king/core/store.dart';
+import 'package:pawn_takes_king/features/play/game.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'fakes.dart';
+
+int perft(Pos p, int d) => d == 0 ? 1 : p.legal.fold(0, (a, m) => a + perft(p.play(m.uci), d - 1));
+Line l(String pv, int cp, {int? mate}) => Line(cp: cp, mate: mate, pv: pv.split(' '), depth: 10);
+
+void main() {
+  test('the rules count every move', () {
+    expect(perft(Pos.start(), 3), 8902);
+    const busy = 'r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1';
+    expect(perft(Pos(busy), 2), 2039);
+    expect(perft(Pos('8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1'), 3), 2812);
+  });
+
+  test('every line taught is legal, and every id is its own', () {
+    for (final o in openings) {
+      for (final d in o.drills) {
+        expect(d.moves.length, greaterThan(8), reason: d.name);
+      }
+    }
+    expect({for (final o in openings) o.id}.length, openings.length);
+  });
+
+  test('puzzles: legal to the last move, and every opening has some', () {
+    final pack = Pack.parse(File('assets/data/puzzles.txt').readAsStringSync());
+    expect(pack.all.length, greaterThan(3000));
+    for (var i = 0; i < pack.all.length; i += 25) {
+      final p = pack.all[i];
+      expect(() => p.moves.fold(Pos(p.fen), (Pos x, m) => x.play(m)), returnsNormally, reason: p.id);
+      expect(p.moves.length.isEven, true);
+    }
+    for (final o in openings) {
+      for (final ph in [Phase.opening, Phase.middle]) {
+        final own = pack.all.where((p) => p.openings.contains(o.id) && p.phase == ph).toList();
+        expect(own.length, greaterThan(20), reason: '${o.id} $ph');
+        // Solved from the side you play it from.
+        for (final p in own) {
+          expect(p.fen.split(' ')[1] == 'b', o.white, reason: '${o.id} ${p.id}');
+        }
+      }
+    }
+  });
+
+  test('openings get their names, and the computer varies its replies', () {
+    final b = Book.parse(File('assets/data/openings.txt').readAsStringSync());
+    final p = uciLine('e4 c5').fold(Pos.start(), (Pos a, m) => a.play(m));
+    expect(b.nameOf(p), 'Sicilian Defense');
+    expect(trainedFor('Sicilian Defense: Najdorf Variation', false)!.id, 'sicilian');
+    expect(trainedFor('Sicilian Defense', true), null);
+    final r = Random(1), seen = {for (var i = 0; i < 60; i++) b.reply(['e2e4'], r)};
+    expect(seen.length, greaterThan(3));
+    expect(seen, isNot(contains(null)));
+  });
+
+  test('engine lines are read, bounds left out', () {
+    final (k, x) = parseInfo('info depth 12 seldepth 18 multipv 2 score cp 31 nodes 9 nps 9 time 5 pv e2e4 e7e5')!;
+    expect((k, x.cp, x.depth, x.pv.join(' ')), (2, 31, 12, 'e2e4 e7e5'));
+    expect(parseInfo('info depth 5 multipv 1 score mate -3 pv a2a3')!.$2.cp, -9997);
+    expect(parseInfo('info depth 5 score cp 3 lowerbound pv a2a3'), null);
+  });
+
+  group('paths', () {
+    test('two or three, near the best, with different aims first', () {
+      final p = Pos.start();
+      final got = pickPaths(p, [l('e2e4 e7e5', 35), l('d2d4 d7d5', 33), l('g1f3 d7d5', 30), l('c2c4 e7e5', 25), l('g2g4 d7d5', -140)]);
+      expect(got.length, 3);
+      expect(got.first.san, 'e4');
+      expect(got.map((g) => g.san), contains('Nf3'));
+      expect(got.map((g) => g.san), isNot(contains('g4')));
+    });
+
+    test('one good move means one path', () {
+      expect(pickPaths(Pos.start(), [l('e2e4', 300), l('d2d4', 0)]).length, 1);
+    });
+
+    test('says only what is on the board', () {
+      String why(String fen, String pv, {int? mate, int cp = 30}) => explain(Pos(fen), l(pv, cp, mate: mate)).why;
+      expect(why('6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1', 'a1a8', mate: 1), 'Checkmate.');
+      // An undefended knight: a real win of a piece, once things settle.
+      expect(why('4k3/8/8/3n4/8/8/8/3RK3 w - - 0 1', 'd1d5 e8e7 e1e2', cp: 600), contains('Leads to winning'));
+      // The same knight guarded by a pawn: a rook for a knight isn't a win.
+      expect(why('4k3/8/4p3/3n4/8/8/8/3RK3 w - - 0 1', 'd1d5 e6d5 e1e2'), contains('Trades on d5'));
+      expect(why('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 1', 'f1c4 f8c5 e1g1'), 'Brings out the bishop to eye d5, then castles.');
+      expect(why(Pos.start().fen, 'e2e3 d7d5'), 'A quiet pawn move: guards d4 and f4.');
+      // A pawn up for now, but the score says even: not "won".
+      expect(why('rnbqkbnr/ppp1pppp/8/8/2pP4/8/PP2PPPP/RNBQKBNR w KQkq - 0 3', 'e2e4 b7b5'), isNot(contains('Leads to winning')));
+      expect(why('rnbqkbnr/ppp1pppp/8/3p4/2P5/8/PP1PPPPP/RNBQKBNR w KQkq - 0 2', 'c4d5 g8f6 g1f3'), isNot(contains('ahead')));
+      expect(why('4k3/8/8/8/1q6/8/8/R3K1N1 w - - 0 1', 'e1f1'), isNot(contains('Attacks')));
+    });
+  });
+
+  test('scores read plainly', () {
+    expect([score(3, null), score(-4, null), score(31, null), score(-150, null), score(9998, 2)], ['0.0', '0.0', '+0.3', '-1.5', 'M2']);
+  });
+
+  test('a loose player strays, a tight one does not', () {
+    final lines = [l('e2e4', 40), l('d2d4', 30), l('g2g4', -120), l('f2f3', -160)];
+    int odd(double loose) {
+      final r = Random(3);
+      return [for (var i = 0; i < 400; i++) pickLoosely(lines, loose, r)].where((m) => m == 'g2g4' || m == 'f2f3').length;
+    }
+    expect(odd(260), greaterThan(100));
+    expect(odd(45), lessThan(30));
+  });
+
+  group('a game', () {
+    late Store s;
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      s = Store(await SharedPreferences.getInstance());
+    });
+
+    Future<Game> begin(FakeEngine e) async {
+      final g = Game(engine: e, store: s, white: true, level: 1, random: Random(1), botPause: Duration.zero)..start();
+      await settle();
+      return g;
+    }
+
+    test('a blunder is marked and becomes a puzzle; a good move does not', () async {
+      final e = FakeEngine({
+        Pos.start().fen: [l('e2e4 e7e5', 40), l('g1f3 d7d5', 35), l('g2g4 e7e5', -500)],
+      });
+      final g = await begin(e);
+      expect(g.paths.length, 2);
+      await g.play('g2g4');
+      await settle();
+      expect(g.lastNote!.verdict, Verdict.blunder);
+      expect(g.yourTurn, true);
+      g.resign();
+      expect(s.games.single.result, 'lost');
+      final p = s.mine.single;
+      expect((p.fen, p.played, p.accept.join(' ')), (Pos.start().fen, 'g2g4', 'e2e4 g1f3'));
+      g.dispose();
+
+      final h = await begin(e);
+      await h.play('e2e4');
+      await settle();
+      expect((h.lastNote!.verdict, h.lastNote!.path), (Verdict.best, 'A'));
+      h.resign();
+      expect(s.mine.length, 1);
+      h.dispose();
+    });
+
+    test('taking a move back forgets it, and a game can be carried on', () async {
+      final g = await begin(FakeEngine({}));
+      await g.play('e2e4');
+      await settle();
+      expect(g.moves.length, 2);
+      final saved = jsonDecode(jsonEncode(s.current)) as Json;
+      g.takeBack();
+      await settle();
+      expect((g.moves.length, g.notes.length, g.yourTurn), (0, 0, true));
+      g.dispose();
+      final h = Game(engine: FakeEngine({}), store: s, white: true, level: 1, botPause: Duration.zero)..resume(saved);
+      await settle();
+      expect((h.moves.length, h.notes.length, h.yourTurn), (2, 1, true));
+      h.dispose();
+    });
+
+    test('mate ends it and clears the game to carry on', () async {
+      final g = Game(engine: FakeEngine({}), store: s, white: true, level: 1, botPause: Duration.zero)
+        ..resume({'m': uciLine('e4 e5 Bc4 Nc6 Qh5 Nf6').join(' '), 'n': <dynamic>[], 'g': <String, dynamic>{}});
+      await settle();
+      await g.play('h5f7');
+      await settle();
+      expect((g.result, g.how, s.current, s.games.length), ('won', 'Checkmate', null, 1));
+      g.dispose();
+    });
+
+    test('a lost engine says so and can be tried again', () async {
+      final e = FakeEngine({})..broken = true;
+      final g = await begin(e);
+      expect(g.engineLost, true);
+      e.broken = false;
+      g.retry();
+      await settle();
+      expect((g.engineLost, g.paths.isNotEmpty), (false, true));
+      g.dispose();
+    });
+  });
+
+  test('what you miss comes back sooner, and a damaged list spares the rest', () async {
+    var now = DateTime(2026, 12, 22);
+    SharedPreferences.setMockInitialValues({'games': '[{"broken":1}]'});
+    final prefs = await SharedPreferences.getInstance();
+    final s = Store(prefs, now: () => now);
+    expect(s.games, isEmpty);
+    expect(prefs.getString('games.bad'), isNotNull);
+    MyPuzzle p(String id) => MyPuzzle(id: id, fen: Pos.start().fen, accept: ['e2e4'], pv: ['e2e4'], played: 'g2g4', phase: Phase.opening, due: now);
+    final a = p('a'), b = p('b');
+    s
+      ..addGame(GameRecord(id: '1', at: now, white: true, level: 1, moves: ['g2g4'], result: 'lost', opening: 'Italian Game', notes: []), [a, b])
+      ..answered(a, true)
+      ..answered(a, true)
+      ..answered(b, false);
+    now = now.add(const Duration(days: 1));
+    expect(s.due.map((x) => x.id), ['b']);
+    expect(s.yours.map((o) => o.id), ['italian']);
+    final again = Store(prefs, now: () => now);
+    expect((again.mine.length, again.games.length, again.tried), (2, 1, 3));
+  });
+
+  test('the real Stockfish, as shipped, finds the paths', () async {
+    final e = UciEngine();
+    addTearDown(e.close);
+    final p = uciLine('e4 e5 Nf3 Nc6').fold(Pos.start(), (Pos a, m) => a.play(m));
+    final paths = pickPaths(p, await e.analyse(p.fen, ms: 500, lines: 6));
+    expect(paths.length, inInclusiveRange(2, 3));
+    expect(paths.map((x) => x.san).toSet().intersection({'Bb5', 'Bc4', 'd4', 'Nc3'}), isNotEmpty);
+    final mate = await e.analyse('6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1', ms: 200);
+    expect((mate.first.mate, mate.first.move), (1, 'a1a8'));
+    expect(p.isLegal((await e.moveAs(p.fen, elo: 1500, ms: 100))!), true);
+    // Stopped early, it still answers.
+    final slow = e.analyse(p.fen, ms: 8000);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    final w = Stopwatch()..start();
+    e.stop();
+    expect(await slow, isNotEmpty);
+    expect(w.elapsedMilliseconds, lessThan(2000));
+  }, skip: Process.runSync('which', ['node']).exitCode != 0 ? 'needs Node' : false);
+}

@@ -1,0 +1,33 @@
+# Pawn Takes King: notes for Claude
+
+A chess trainer: play the computer with two or three good paths shown, then
+train on puzzles from your own games and openings. Flutter, in the browser
+first. The name is tentative.
+How we work: the Development Method, `docs/method/` (`METHOD.md`, and the
+matching topic in `LESSONS.md`). Run `docs/method/catch_up.sh` at the start.
+This page wins where they differ.
+
+## This project
+- Planner: PLANNER_LINK. Do a round at the start (its README).
+- Tests on: not said yet (a question on the planner). Assume a phone browser first.
+- **"push"** (proposed, for Luca to confirm) = checks below, version and
+  changelog, fast-forward `main` to the work branch, push. CI then tests,
+  builds and deploys the site.
+- **"publish"**: nothing yet. No store, and the site asks search engines
+  to stay away.
+- Checks: `flutter analyze`, `flutter test` (needs Node for the real-engine
+  test), then `flutter build web --release --wasm`, `node tool/serve.js` and
+  `node tool/browser_check.js` (pictures in /tmp/shots: look at them).
+- Flutter 3.47.8, as Duel and Darkroom.
+
+## Never
+- Show a reason for a move that isn't checked on the board (`explain` in
+  `lib/core/judge.dart`): a wrong reason teaches wrong chess.
+- Change the shape of what's saved (`lib/core/store.dart`) without still
+  reading the old one: games live only on the player's device.
+- Teach a line that `tool/check_lines_test.dart` hasn't passed.
+- Commit keys, or games and names from anyone's chess account.
+
+## Map
+- `docs/NOTES.md`: read the matching section before changing an area.
+- `docs/CHANGELOG.md`: every request, numbered.
