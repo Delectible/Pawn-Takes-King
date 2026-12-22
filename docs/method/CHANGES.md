@@ -2,6 +2,9 @@
 
 Newest first. The bold part is the entry's id: keep it exactly when copying.
 
+- **2026-12-22, Pawn-Takes-King, 2** Corrected: a cloud session can put a site
+  live, packed inside a Worker; CI isn't the only way. New: a fresh address
+  drops some connections at first (LESSONS).
 - **2026-12-22, Pawn-Takes-King, 1** Pawn Takes King joined (PEERS). Lessons:
   a null-aware map key crashes the web compiler; build for the web before
   calling a change done; pin a page's main button; a widget test needs

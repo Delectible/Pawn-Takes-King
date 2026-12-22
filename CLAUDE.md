@@ -5,14 +5,17 @@ train on puzzles from your own games and openings. Flutter, in the browser
 first. The name is tentative.
 How we work: the Development Method, `docs/method/` (`METHOD.md`, and the
 matching topic in `LESSONS.md`). Run `docs/method/catch_up.sh` at the start.
+The main copy is the hub's (Luca, 2026-12-22): `docs/method/` in
+github.com/DingoDigital/dingodigital-site. Send new lessons to its session
+only, and take its files once they're on its `main`.
 This page wins where they differ.
 
 ## This project
 - Planner: https://claude.ai/artifact/NSuEb1tkMTM1cKWrjrwNmM. Do a round at the start (its README).
 - Tests on: not said yet (a question on the planner). Assume a phone browser first.
 - **"push"** (proposed, for Luca to confirm) = checks below, version and
-  changelog, fast-forward `main` to the work branch, push. CI then tests,
-  builds and deploys the site.
+  changelog, fast-forward `main` to the work branch, push. The site itself is
+  updated with `node tool/deploy.js` after a wasm build (NOTES, Hosting).
 - **"publish"**: nothing yet. No store, and the site asks search engines
   to stay away.
 - Checks: `flutter analyze`, `flutter test` (needs Node for the real-engine

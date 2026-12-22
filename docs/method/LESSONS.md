@@ -46,9 +46,13 @@ project's notes. How they travel: `README.md`.
 - A CI job cancelled for want of a runner: rerun only the failed jobs
   (`POST actions/runs/<id>/rerun-failed-jobs`), don't re-push.
 - A cloud session with a proxy-held Cloudflare token can make a Pages
-  project and domain by API, but `wrangler pages deploy` fails (8000013):
-  its upload carries a one-time token that the proxy overwrites. Deploy
-  from CI.
+  project and domain by API, but `wrangler pages deploy` fails (8000013),
+  and so does a Worker's separate file upload (401): most likely the proxy
+  overwrites their one-time token. Pack the site inside a Worker (3 MB in
+  all), or deploy from CI.
+- A new web address drops a few percent of connections from a cloud session
+  at first (502 on CONNECT; gone within about 2.5 hours). Retry live checks,
+  and compare with an older address before blaming the app.
 - Fast-forward `main` only (check `git merge-base --is-ancestor`).
 - A new test for a fix: break the fix once and run it; it must fail (new
   tests have passed with and without the fix). In widget tests
