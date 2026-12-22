@@ -20,5 +20,7 @@ Every request, numbered. `[ ]` planned, `[~]` in progress, `[x]` done
   https://chess.darkroomcamera.app, the way Tonight does it
   (`tool/deploy.js`). Deploys by CI, as Duel's, wait on two repo secrets.
   → 2026-12-22
+- [x] **1.8 Moved to dingodigital.app**: https://chess.dingodigital.app is the
+  main address; the old one still works. → 2026-12-22
 - [x] **1.7 Planner** filled with issues, questions and ideas (link in
   CLAUDE.md). → 2026-12-22

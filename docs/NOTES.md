@@ -60,8 +60,12 @@ leaves the device; clearing the site's data loses it. A list that can't be
 read is kept as `<name>.bad` and the rest loads.
 
 ## Hosting
-**Live now** at https://chess.darkroomcamera.app (also
-pawn-takes-king.darkroomphotoapp.workers.dev): a Cloudflare Worker, as
+**Live now** at https://chess.dingodigital.app, Luca's domain for new projects
+(one subdomain each), and still at the first address,
+https://chess.darkroomcamera.app (also
+pawn-takes-king.darkroomphotoapp.workers.dev). Saved games belong to one
+address: a redirect would leave them behind. A new address drops a few
+connections in its first hour (seen from cloud sessions only). It's a Cloudflare Worker, as
 Tonight's, since 2026-12-22. Update it from any session with
 `node tool/deploy.js` after a wasm build. The build's files are packed inside
 the Worker, because a session can't upload them separately (the proxy replaces

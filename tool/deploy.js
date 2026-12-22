@@ -1,4 +1,5 @@
-// Puts the built site live at chess.darkroomcamera.app, as the Cloudflare
+// Puts the built site live at chess.dingodigital.app (and the first address,
+// chess.darkroomcamera.app), as the Cloudflare
 // Worker `pawn-takes-king`:  flutter build web --release --wasm && node tool/deploy.js
 // The files travel inside the Worker, already compressed: a cloud session can't
 // upload them separately (docs/NOTES.md, Hosting). The limit is 3 MB in all.
@@ -25,6 +26,6 @@ export default {fetch(req){
  return new Response(req.method==='HEAD'?null:body,{headers:{...h,'Content-Encoding':'br'},encodeBody:'manual'});
 }};`);console.log(n,'files',tot,'bytes')
 
-fs.writeFileSync(out+'/wrangler.jsonc',JSON.stringify({name:'pawn-takes-king',main:'worker.js',compatibility_date:'2026-12-01',workers_dev:true,preview_urls:false,routes:[{pattern:'chess.darkroomcamera.app',custom_domain:true}],rules:[{type:'Data',globs:['**/*.bin'],fallthrough:false}]}));
+fs.writeFileSync(out+'/wrangler.jsonc',JSON.stringify({name:'pawn-takes-king',main:'worker.js',compatibility_date:'2026-12-01',workers_dev:true,preview_urls:false,routes:['chess.dingodigital.app','chess.darkroomcamera.app'].map(pattern=>({pattern,custom_domain:true})),rules:[{type:'Data',globs:['**/*.bin'],fallthrough:false}]}));
 if(tot>3e6)throw Error('Too big for one Worker');
 if(process.argv[2]!=='--dry')require('child_process').execSync('npx --yes wrangler@4 deploy',{cwd:out,stdio:['ignore','inherit','inherit'],env:{CLOUDFLARE_API_TOKEN:'proxy-injected',WRANGLER_SEND_METRICS:'false',WRANGLER_HIDE_BANNER:'true',...process.env}});
