@@ -45,14 +45,6 @@ project's notes. How they travel: `README.md`.
   self-check and fallback: a failed experiment then costs no extra build.
 - A CI job cancelled for want of a runner: rerun only the failed jobs
   (`POST actions/runs/<id>/rerun-failed-jobs`), don't re-push.
-- A cloud session with a proxy-held Cloudflare token can make a Pages
-  project and domain by API, but `wrangler pages deploy` fails (8000013),
-  and so does a Worker's separate file upload (401): most likely the proxy
-  overwrites their one-time token. Pack the site inside a Worker (3 MB in
-  all), or deploy from CI.
-- A new web address drops a few percent of connections from a cloud session
-  at first (502 on CONNECT; gone within about 2.5 hours). Retry live checks,
-  and compare with an older address before blaming the app.
 - Fast-forward `main` only (check `git merge-base --is-ancestor`).
 - A new test for a fix: break the fix once and run it; it must fail (new
   tests have passed with and without the fix). In widget tests
@@ -129,6 +121,39 @@ project's notes. How they travel: `README.md`.
   no frames requested at rest per screen, widgets rebuilt per change), so
   a regression fails the build.
 
+## Web and outside data
+- A free lookup can go empty without an error. (Tonight: Apple's iTunes search
+  stopped returning movies; seven versions "fixed" covers in the page.) First
+  ask the source directly and count what really loads, title by title.
+- Match pictures and facts by id at build time, not by name while running.
+- "The image loaded" isn't "it looks right": two logos loaded and were cut
+  off. Check the edges against the frame, and look at the screenshot.
+- Write to storage in the tap, not in an effect after the redraw.
+- A form reads its box on submit, not a state that may be one redraw behind.
+- Playwright's `addInitScript` runs on every reload and can overwrite what the
+  app saved. Set test data once, then reload.
+- A test that fails now and then is a finding: two of three were real bugs.
+- In Claude's cloud, Node's `fetch` skips the proxy that adds saved keys unless
+  `NODE_USE_ENV_PROXY=1` is set (curl doesn't need it).
+
+- **A browser that isn't there:** the newest Playwright looks for its own
+  Chromium, and Claude's cloud has another. Point it at
+  `/opt/pw-browsers/chromium` when that exists.
+- **Publishing by name overwrites by name.** Before the first publish, ask who
+  holds the name and the address, and stop if it's something else. Live means
+  the address shows this very build, several times running: right after a
+  publish the old page and half a server still answer.
+- **An ignore rule drops files silently.** After adding a folder, run
+  `git check-ignore -v` on what's in it.
+- **A site inside its Worker** (packed, 3 MB in all) is how Claude's cloud
+  publishes: the separate file upload gets a 401 there.
+- `wrangler pages deploy` fails there the same way (8000013): most likely the
+  proxy overwrites the upload's one-time token. Pack the site as above, or
+  deploy from CI if it's bigger.
+- A new web address drops a few percent of connections from a cloud session
+  at first (502 on CONNECT; gone within about 2.5 hours). Retry live checks,
+  and compare with an older address before blaming the app.
+
 ## Flutter gotchas
 - Flutter `Image` resets its frame state on a provider change even with
   `gaplessPlayback`: placeholder / frameBuilder logic must track "already
@@ -154,6 +179,10 @@ project's notes. How they travel: `README.md`.
 - `MenuAnchor` and `showMenu` place a menu from its size on every frame,
   so one that grows open near an edge jumps. Lay it out whole, place it
   once, animate only the clip. (Duel's `context_menu.dart`.)
+- Android's stock page change fades two whole screens at once, each through
+  an offscreen layer: late frames on every opening at 120 Hz. Draw one page
+  at a time under a veil of the background colour instead of fading.
+  (Duel's `page_change.dart`.)
 - `AnimatedSize` drops the old child at once and then closes an empty box.
   Keep the old child, fading, until it's shut (Duel's `Fold`).
 - To check an animation, step it frame by frame in a widget test and
@@ -165,7 +194,6 @@ project's notes. How they travel: `README.md`.
   ~3x slower (values spill to the stack); give each hot loop a small
   function of its own (`@pragma('vm:never-inline')`), and keep typed lists
   of one kind per loop (plain lists, not a mix with views).
-
 - `{?key: const X}` (a null-aware map key with a const value) crashes
   dart2js in 3.47.8 ("The compiler crashed", `_recordConstructorCoverage`),
   though analyze and every test pass. Write `if (key != null) key: X`. More
