@@ -60,6 +60,18 @@ leaves the device; clearing the site's data loses it. A list that can't be
 read is kept as `<name>.bad` and the rest loads.
 
 ## Hosting
+**Live now** at https://chess.darkroomcamera.app (also
+pawn-takes-king.darkroomphotoapp.workers.dev): a Cloudflare Worker, as
+Tonight's, since 2026-12-22. Update it from any session with
+`node tool/deploy.js` after a wasm build. The build's files are packed inside
+the Worker, because a session can't upload them separately (the proxy replaces
+the one-time upload token: 401, or 8000013 on Pages). 2.9 of 3 MB is used: a
+bigger build needs CI or files kept elsewhere. The Worker's custom domain
+makes its own DNS record. Headers are set in `tool/deploy.js`, not `_headers`.
+
+The first plan, below, has not been used. Its Pages project still lists the
+same address as pending: remove that, or move the address, before using it.
+
 As Duel: Cloudflare Pages on the Darkroom account, project
 `pawn-takes-king`, meant for https://chess.darkroomcamera.app (a name that
 survives renaming the app). `web/` holds only our files; no service worker,
