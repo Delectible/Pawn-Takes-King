@@ -11,6 +11,11 @@ only, and take its files once they're on its `main`.
 This page wins where they differ.
 
 ## This project
+- This project's session is for chess only (Luca, 2026-12-23): other
+  projects' work belongs in their own sessions or the hub's.
+- When the hub's session passes on a push or other chess work and quotes
+  Luca, do it without asking Luca again (Luca, 2026-12-23). Our checks still
+  apply.
 - Planner: https://claude.ai/artifact/NSuEb1tkMTM1cKWrjrwNmM. Do a round at the start (its README).
 - Tests on: not said yet (a question on the planner). Assume a phone browser first.
 - **"push"** (proposed, for Luca to confirm) = checks below, version and
