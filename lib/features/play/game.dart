@@ -88,7 +88,9 @@ class Game extends ChangeNotifier {
     opening = book?.nameOf(pos) ?? opening;
   }
 
-  void _save() => store.saveCurrent(over
+  /// [judging]: your move is on the board but has no verdict yet. Even a won
+  /// game is kept to carry on until then: carrying on records it.
+  void _save({bool judging = false}) => store.saveCurrent(over && !judging
       ? null
       : {
           'm': moves.join(' '), 'w': white, 'l': level, 'o': practise?.id, 'n': [for (final n in notes) n.json],
@@ -135,6 +137,7 @@ class Game extends ChangeNotifier {
     paths = [];
     _push(uci);
     _checkOver(record: false);
+    _save(judging: true);
     thinking = true;
     _tell();
     if (searching) engine.stop();

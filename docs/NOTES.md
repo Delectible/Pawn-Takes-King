@@ -21,6 +21,8 @@ favouring another piece or another aim, so you see different ideas and not
 three versions of one. Fewer are shown when fewer are good.
 `explain` writes the reason from facts on the board (what's captured,
 attacked, guarded) and only says "winning" when the score backs it up.
+An attack is named only when taking would be legal if it were your turn again
+(`Pos.otherSide`): a pinned piece attacks nothing.
 Opening a path numbers your next moves on the board; Watch it plays it out.
 
 ## Verdicts and your puzzles
@@ -57,7 +59,10 @@ by Stockfish (none costs over 6 points), the words by nobody yet.
 `shared_preferences` (the browser's local storage): `games`, `mine`
 (puzzles), `current` (the game being played), `you`. No account, nothing
 leaves the device; clearing the site's data loses it. A list that can't be
-read is kept as `<name>.bad` and the rest loads.
+read is kept as `<name>.bad` and the rest loads. Your move is saved the moment
+it's on the board, before its verdict; a finished game stays in `current` until
+it's recorded, so carrying on records it. A move closed before its verdict is
+kept without one.
 
 ## Hosting
 **Live now** at https://chess.dingodigital.app, Luca's domain for new projects

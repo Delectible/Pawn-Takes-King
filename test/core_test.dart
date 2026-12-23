@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -17,6 +18,14 @@ import 'fakes.dart';
 
 int perft(Pos p, int d) => d == 0 ? 1 : p.legal.fold(0, (a, m) => a + perft(p.play(m.uci), d - 1));
 Line l(String pv, int cp, {int? mate}) => Line(cp: cp, mate: mate, pv: pv.split(' '), depth: 10);
+
+String fenOf(Map<String, (String, bool)> men, {required bool white}) {
+  final rows = [
+    for (var r = 7; r >= 0; r--)
+      [for (var f = 0; f < 8; f++) if (men[sq(f, r)] case (final p, final w)?) w ? p.toUpperCase() : p else '1'].join(),
+  ];
+  return '${rows.join('/')} ${white ? 'w' : 'b'} - - 0 1';
+}
 
 void main() {
   test('the rules count every move', () {
@@ -103,6 +112,41 @@ void main() {
     });
   });
 
+  test('an attack is only named when the piece could really be taken', () {
+    String why(String fen, String pv) => explain(Pos(fen), l(pv, 30)).why;
+    // The knight on e4 points at the queen, but it shields its own king.
+    expect(why('k3r3/8/3q4/8/8/2NP4/8/4K3 w - - 0 1', 'c3e4 a8a7'), isNot(contains('Attacks')));
+    // The same without the pin, and for Black.
+    expect(why('k7/7r/3q4/8/8/2NP4/8/K7 w - - 0 1', 'c3e4 a8a7'), 'Attacks the queen on d6.');
+    expect(why('4k3/8/2np4/8/8/3Q4/8/K3R3 b - - 0 1', 'c6e5 a1a2'), isNot(contains('Attacks')));
+    // Pinned along the line it attacks on: it can take.
+    expect(why('4q2k/8/8/8/8/8/R7/4K3 w - - 0 1', 'a2e2 h8h7'), 'Attacks the queen on e8.');
+
+    // Many real positions. Checked another way than the app does it: take the
+    // piece by hand and look whether our own king is hit.
+    final pack = Pack.parse(File('assets/data/puzzles.txt').readAsStringSync());
+    final says = RegExp(r'^Attacks the (\w+) on (\w\d)\.$');
+    var positions = 0, attacks = 0;
+    final wrong = <String>[];
+    for (var i = 0; i < pack.all.length && positions < 1000; i += 4, positions++) {
+      final x = pack.all[i], pos = Pos(x.fen).play(x.moves.first), white = pos.whiteToMove;
+      for (final m in pos.legal) {
+        final hit = says.firstMatch(explain(pos, l(m.uci, 0)).why);
+        if (hit == null) continue;
+        attacks++;
+        final to = hit[2]!, men = {...pos.play(m.uci).pieces};
+        final named = pieceName[men[to]?.$1] == hit[1] && men[to]!.$2 != white;
+        men[to] = men.remove(m.to)!;
+        final after = Pos(fenOf(men, white: !white));
+        final king = men.entries.firstWhere((e) => e.value == ('k', white)).key;
+        if (!named || after.attackers(king, byWhite: !white).isNotEmpty) wrong.add('${pos.fen} ${m.uci} ${hit[0]}');
+      }
+    }
+    printOnFailure('$positions positions, $attacks attacks named, ${wrong.length} false');
+    expect((positions, attacks > 1000), (1000, true));
+    expect(wrong, isEmpty);
+  });
+
   test('scores read plainly', () {
     expect([score(3, null), score(-4, null), score(31, null), score(-150, null), score(9998, 2)], ['0.0', '0.0', '+0.3', '-1.5', 'M2']);
   });
@@ -179,6 +223,38 @@ void main() {
       await settle();
       expect((g.result, g.how, s.current, s.games.length), ('won', 'Checkmate', null, 1));
       g.dispose();
+    });
+
+    test('closing the app right after a move keeps the move', () async {
+      final e = FakeEngine({});
+      final g = await begin(e);
+      // Not one of the engine's moves, so it takes a moment to judge.
+      unawaited(g.play('g1f3'));
+      // Closed at once, before the verdict.
+      final saved = jsonDecode(jsonEncode(s.current)) as Json;
+      g.dispose();
+      await settle();
+      expect((saved['m'], s.current!['m']), ('g1f3', 'g1f3'));
+      final h = Game(engine: e, store: s, white: true, level: 1, random: Random(1), botPause: Duration.zero)..resume(saved);
+      await settle();
+      expect((h.moves.first, h.moves.length, h.yourTurn), ('g1f3', 2, true));
+      h.dispose();
+    });
+
+    test('closing the app right after mate keeps the won game, once', () async {
+      final e = FakeEngine({});
+      Game carryOn(Json j) => Game(engine: e, store: s, white: true, level: 1, botPause: Duration.zero)..resume(j);
+      final g = carryOn({'m': uciLine('e4 e5 Bc4 Nc6 Qh5 Nf6').join(' '), 'n': <dynamic>[], 'g': <String, dynamic>{}});
+      // Mate before the paths were there, so it is still being judged.
+      unawaited(g.play('h5f7'));
+      final saved = s.current;
+      g.dispose();
+      await settle();
+      expect((saved!['m'] as String).endsWith('h5f7'), true);
+      final h = carryOn(jsonDecode(jsonEncode(saved)) as Json);
+      await settle();
+      expect((h.result, h.how, s.current, s.games.length, s.games.single.result), ('won', 'Checkmate', null, 1, 'won'));
+      h.dispose();
     });
 
     test('a lost engine says so and can be tried again', () async {

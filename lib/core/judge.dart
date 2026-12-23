@@ -168,10 +168,12 @@ GamePath explain(Pos pos, Line line) {
   final me = after.at(from)!.$1;
   // The piece that moved must itself be safe, or it isn't a threat.
   if (after.attackers(from, byWhite: !white).isNotEmpty && after.attackers(from, byWhite: white).isEmpty) return null;
+  // Pinned to its own king, it couldn't take: ask the rules, not the shape.
+  final takes = {for (final m in after.otherSide.legal) if (m.from == from && m.captured != null) m.to};
   (String, String)? best;
   for (final e in after.pieces.entries) {
     if (e.value.$2 == white || e.value.$1 == 'k' || e.value.$1 == 'p') continue;
-    if (!after.attackers(e.key, byWhite: white).contains(from)) continue;
+    if (!takes.contains(e.key)) continue;
     final loose = after.attackers(e.key, byWhite: !white).isEmpty;
     if (!loose && worth[e.value.$1]! <= worth[me]!) continue;
     if (best == null || worth[e.value.$1]! > worth[best.$1]!) best = (e.value.$1, e.key);

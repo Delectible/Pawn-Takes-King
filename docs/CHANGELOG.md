@@ -3,6 +3,13 @@
 Every request, numbered. `[ ]` planned, `[~]` in progress, `[x]` done
 (→ version, date), `[-]` dropped.
 
+## 0.1.1 (requested 2026-12-23)
+
+- [x] **2.1 Closing the app right after a move keeps the move**, and a game won
+  with that move. → 0.1.1 · 2026-12-23
+- [x] **2.2 A path says "Attacks" only when the piece could really be taken**:
+  not when the attacker is pinned to its king. → 0.1.1 · 2026-12-23
+
 ## 0.1.0 (requested 2026-12-22)
 
 - [x] **1.1 Set up** with the Development Method, taken from Darkroom.

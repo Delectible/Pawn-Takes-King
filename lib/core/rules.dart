@@ -67,6 +67,12 @@ class Pos {
     return Pos(c.generate_fen());
   }
 
+  /// The same board with the other side to move: what could they do next?
+  Pos get otherSide {
+    final f = fen.split(' ');
+    return Pos([f[0], if (whiteToMove) 'b' else 'w', f[2], '-', ...f.skip(4)].join(' '));
+  }
+
   String san(String uci) {
     final m = _find(uci);
     return m == null ? uci : _c.move_to_san(m);
