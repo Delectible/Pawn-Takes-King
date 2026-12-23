@@ -31,6 +31,10 @@ best, 6 good, 12 slip, 22 mistake, more a blunder. A game's moves that cost
 12 or more become puzzles, unless you were lost anyway (under 20%) or more
 than three moves were as good. Any move within 4 points of the best solves
 it. They come back after 1, 3, 7, 16, 35, 90 days; a miss starts over.
+Measured 2026-12-23 on 104 moves from quick computer games, against a look of
+4 seconds: the verdict differed 21 times, and 17 times after a hurried move;
+which moves become puzzles changed twice in either case. A depth 12 look at
+one position took about 0.04 s in Node here, not in a phone's browser.
 
 ## The computer
 Beginner, Casual and Improver look at twelve moves shallowly and pick by
