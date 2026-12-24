@@ -10,6 +10,7 @@ import '../../ui/board.dart';
 import '../../main.dart';
 import '../../ui/look.dart';
 import '../../ui/paper.dart';
+import '../play/play_page.dart';
 import '../play/why_page.dart';
 
 /// One thing to solve or play through: a puzzle from your game, one from the
@@ -207,6 +208,10 @@ class _ExercisePageState extends State<ExercisePage> {
               const SizedBox(height: 10),
               Btn('Why ${Pos(p.fen).san(p.played)} was bad', () => Navigator.push(context, page<void>(WhyPage(from: Pos(p.fen), played: p.played, reply: p.reply, chance: p.after))), quiet: true),
             ],
+            if (_done && !_from.isOver) ...[
+              const SizedBox(height: 10),
+              Btn('Play on from here', () => playOn(context, _from.fen, white: _x.white), quiet: true),
+            ],
             const SizedBox(height: 16),
             March(_x.rank(Store.it), height: 88),
           ]),
@@ -217,6 +222,9 @@ class _ExercisePageState extends State<ExercisePage> {
       ),
     );
   }
+
+  /// Where playing on starts: a puzzle before its answer, a line at its end.
+  Pos get _from => _x.mine == null ? _pos : Pos(_x.fen);
 
   List<String> _sans(MyPuzzle p) {
     var x = Pos(p.fen);

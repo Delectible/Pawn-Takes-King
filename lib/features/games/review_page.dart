@@ -11,24 +11,44 @@ import '../../ui/board.dart';
 import '../../ui/look.dart';
 import '../../ui/paper.dart';
 import '../play/game.dart';
+import '../play/play_page.dart';
 import '../play/setup_page.dart';
 import '../play/why_page.dart';
+import 'bring_page.dart';
 import 'keep_games.dart';
+
 
 String resultWords(GameRecord g) => switch (g.result) { 'won' => 'Won', 'lost' => 'Lost', _ => 'Drew' };
 
-class GamesPage extends StatelessWidget {
+/// Who it was against: a level here, or someone elsewhere.
+String rivalWords(GameRecord g) =>
+    g.from.isEmpty ? levels[g.level].name : g.theirs == null ? 'someone' : 'a ${g.theirs}';
+
+class GamesPage extends StatefulWidget {
   const GamesPage({super.key});
+  @override
+  State<GamesPage> createState() => _GamesPageState();
+}
+
+class _GamesPageState extends State<GamesPage> {
+  int _show = 15;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Store.it,
     builder: (context, _) {
-      final t = context.type, l = context.look, games = Store.it.games;
+      final t = context.type, l = context.look, s = Store.it;
+      final games = [...s.games, ...s.brought]..sort((a, b) => b.at.compareTo(a.at));
       return PageColumn(children: [
         Text('Your games', style: t.headlineLarge),
+        const SizedBox(height: 12),
+        if (games.isEmpty) ...[
+          Text('Finished games land here, with every mistake marked. Bring in the ones you’ve played elsewhere too.', style: t.bodyLarge),
+          const SizedBox(height: 12),
+        ],
+        Align(alignment: Alignment.centerLeft, child: Btn(s.brought.isEmpty ? 'Bring my games' : 'Bring in more', () => Navigator.push(context, page<void>(const BringPage())), quiet: s.brought.isNotEmpty)),
         const SizedBox(height: 16),
-        if (games.isEmpty) Text('Finished games land here, with every mistake marked.', style: t.bodyLarge),
-        for (final g in games)
+        const LookStatus(space: 16),
+        for (final g in games.take(_show))
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Material(
@@ -37,10 +57,10 @@ class GamesPage extends StatelessWidget {
               child: ListTile(
                 shape: const CutBorder(),
                 contentPadding: const EdgeInsets.fromLTRB(10, 4, 14, 4),
-                leading: Portrait(g.level, size: 46),
-                title: Text('${resultWords(g)} against ${levels[g.level].name}', style: t.titleMedium),
+                leading: g.from.isEmpty ? Portrait(g.level, size: 46) : ColoredBox(color: l.dark, child: PieceIcon('k', white: !g.white, size: 46)),
+                title: Text('${resultWords(g)} against ${rivalWords(g)}', style: t.titleMedium),
                 subtitle: Text(
-                  '${shown(g.opening ?? 'No named opening')}, as ${g.white ? 'White' : 'Black'}. ${g.at.day}/${g.at.month}',
+                  '${g.start != null ? 'Played on from a position' : shown(g.opening ?? 'No named opening')}, as ${g.white ? 'White' : 'Black'}. ${g.at.day}/${g.at.month}${g.at.year == s.now().year ? '' : '/${g.at.year}'}',
                   style: t.bodySmall, maxLines: 2, overflow: TextOverflow.ellipsis,
                 ),
                 trailing: g.result == 'won' ? Semantics(label: 'Won', child: const Crown(size: 28)) : Icon(Icons.chevron_right, color: l.soft),
@@ -48,6 +68,7 @@ class GamesPage extends StatelessWidget {
               ),
             ),
           ),
+        if (games.length > _show) Align(alignment: Alignment.centerLeft, child: Btn('Show more', () => setState(() => _show += 30), quiet: true)),
         const SizedBox(height: 26),
         const KeepGames(),
       ]);
@@ -63,13 +84,7 @@ class ReviewPage extends StatefulWidget {
 }
 
 class _ReviewPageState extends State<ReviewPage> {
-  late final List<Pos> _line = () {
-    final out = [Pos.start()];
-    for (final m in widget.game.moves) {
-      out.add(out.last.play(m));
-    }
-    return out;
-  }();
+  late final List<Pos> _line = widget.game.positions;
 
   /// How many moves have been played on the board shown.
   late int _at = widget.game.notes.where((n) => n.verdict.isBad).firstOrNull?.ply ?? widget.game.moves.length;
@@ -83,7 +98,7 @@ class _ReviewPageState extends State<ReviewPage> {
 
   void _go(int to) => setState(() => _at = to.clamp(0, _line.length - 1));
 
-  String _number(int ply) => '${ply ~/ 2 + 1}${ply.isEven ? '.' : '...'}';
+  String _number(int ply) => _line[ply].number;
 
   @override
   Widget build(BuildContext context) {
@@ -138,11 +153,15 @@ class _ReviewPageState extends State<ReviewPage> {
                   ],
                 ] else
                   Text(
-                    _at < g.moves.length ? '${_number(_at)} ${pos.san(g.moves[_at])}, their move' : '${resultWords(g)} after ${(g.moves.length + 1) ~/ 2} moves',
+                    _at < g.moves.length ? '${_number(_at)} ${pos.san(g.moves[_at])}${pos.whiteToMove == g.white ? '' : ', their move'}' : '${resultWords(g)} after ${(g.moves.length + 1) ~/ 2} moves',
                     style: t.titleLarge,
                   ),
                 const SizedBox(height: 16),
-                Text(bad.isEmpty ? 'No big mistakes in this game.' : 'Turning points', style: t.titleMedium),
+                if (!pos.isOver) ...[
+                  Align(alignment: Alignment.centerLeft, child: Btn('Play on from here', () => playOn(context, pos.fen, white: g.white), quiet: true)),
+                  const SizedBox(height: 16),
+                ],
+                Text(!g.looked ? 'The engine hasn’t looked at this one yet.' : bad.isEmpty ? 'No big mistakes in this game.' : 'Turning points', style: t.titleMedium),
                 const SizedBox(height: 8),
                 Picks<MoveNote>(
                   options: {for (final n in bad) n: '${_number(n.ply)} ${_line[n.ply].san(g.moves[n.ply])}'},

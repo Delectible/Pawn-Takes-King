@@ -7,6 +7,7 @@ import '../../core/store.dart';
 import '../../main.dart';
 import '../../ui/look.dart';
 import '../../ui/paper.dart';
+import '../games/bring_page.dart';
 import 'exercise_page.dart';
 
 Future<void> trainPack(BuildContext context, {Opening? opening, Phase? phase}) async {
@@ -49,6 +50,7 @@ class TrainPage extends StatelessWidget {
               : due.isEmpty ? '${s.mine.length} saved, none due today.' : '${due.length} due of ${s.mine.length} saved.',
           action: due.isEmpty ? null : ('Solve ${due.length > 10 ? 10 : due.length}', () => Navigator.push(context, page(ExercisePage.mine(due.take(10).toList())))),
         ),
+        const Padding(padding: EdgeInsets.only(top: 12), child: LookStatus()),
         const SizedBox(height: 26),
         Row(children: [
           Expanded(child: Text('Your openings', style: t.titleLarge)),
@@ -56,7 +58,11 @@ class TrainPage extends StatelessWidget {
         ]),
         const SizedBox(height: 10),
         if (yours.isEmpty)
-          Text('Choose the ones you play, or just play games: the ones you use show up here by themselves.', style: t.bodyLarge)
+          ...[
+          Text('Choose the ones you play, or bring in games you’ve played: the ones you use show up here by themselves.', style: t.bodyLarge),
+          const SizedBox(height: 10),
+          Align(alignment: Alignment.centerLeft, child: Btn('Bring my games', () => Navigator.push(context, page<void>(const BringPage())))),
+        ]
         else
           for (final o in yours) ...[_OpeningRow(o), const SizedBox(height: 8)],
         const SizedBox(height: 26),
@@ -115,7 +121,7 @@ class _OpeningRow extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(o.name, style: context.type.titleMedium),
                 Text(
-                  '${o.white ? 'As White' : 'As Black'}${n == 0 ? '' : ', $n ${n == 1 ? 'game' : 'games'}'}. '
+                  '${o.white ? 'As White' : 'As Black'}${n == 0 ? '' : ', $n ${n == 1 ? 'game' : 'games'}, ${s.wonWith(o)} won'}. '
                   '${due == 0 ? 'Lines up to date' : '$due ${due == 1 ? 'line' : 'lines'} to learn'}',
                   style: context.type.bodySmall,
                 ),

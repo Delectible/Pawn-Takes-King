@@ -8,6 +8,12 @@ const sizes = { phone: [390, 844], sideways: [844, 390], desktop: [1280, 800] },
 for (const c of ['light', 'dark']) for (const [n, [width, height]] of Object.entries(sizes)) {
   if (!only.length || only.includes(`${n}-${c}`)) views[`${n}-${c}`] = { viewport: { width, height }, hasTouch: n !== 'desktop', colorScheme: c };
 }
+// Games as Chess.com's public pages give them, with a mate missed in the first.
+const pgn = (w, b, r, m) => `[White "${w}"]\n[Black "${b}"]\n[Result "${r}"]\n[UTCDate "2026.12.20"]\n[WhiteElo "1180"]\n[BlackElo "1205"]\n\n${m} ${r}\n`;
+const theirs = [
+  pgn('tester', 'someone', '0-1', '1. e4 {[%clk 0:09:58]} 1... e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qh4 Be7 5. Qg3 O-O 6. Nf3 d6'),
+  pgn('someone', 'Tester', '1-0', '1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 5. Nc3 a6 6. Be2 e5 7. Nb3 Qa5 8. O-O Nxe4'),
+];
 let failed = 0;
 (async () => {
   const b = await chromium.launch();
@@ -52,15 +58,24 @@ let failed = 0;
     };
     const back = () => press('Back', 700);
     try {
+      const asked = [];
+      await p.route('https://api.chess.com/**', r => {
+        asked.push(r.request().url());
+        const a = r.request().url().endsWith('/archives');
+        const body = a ? { archives: ['https://api.chess.com/pub/player/tester/games/2026/12'] } : { games: theirs.map(pgn => ({ pgn, rules: 'chess', time_class: 'rapid' })) };
+        return r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: body });
+      });
       await p.goto(url);
       await shot('0-first');
       await ready();
+      await until(() => find('Bring my games'), 'three ways in');
+      await p.waitForTimeout(500);
       await shot('1-home');
       await press('Play', 0, true); // the big one, not the tab
       await until(() => saved('current').then(c => c || find('What do they want?')), 'game started');
       await until(() => find('What do they want?'), 'the game page');
       await p.waitForTimeout(2300);
-      await shot('2-paths');
+      await shot('2-guess');
       // The board is the biggest square there is: ask its squares by name.
       const board = () => p.evaluate(() => {
         const e = [...document.querySelectorAll('flt-semantics')].filter(e => /^Chess board/.test(e.getAttribute('aria-label') || e.textContent)).pop(), r = e.getBoundingClientRect();
@@ -76,6 +91,10 @@ let failed = 0;
       await press('What do they want?', 1500);
       await shot('3-threat');
       await drag('f1', 'a6'); // gives the bishop away
+      await until(() => find('Keep Ba6'), 'a poor guess waits');
+      await p.waitForTimeout(500);
+      await shot('3-guess-poor');
+      await press('Keep Ba6', 0);
       await until(async () => await moves() === 4, 'the second reply');
       await p.waitForTimeout(1800);
       await shot('4-poor-move');
@@ -110,7 +129,22 @@ let failed = 0;
       await mate('h5', 'f7'); await p.waitForTimeout(1500); await shot('g-solved');
       await press('Finish'); await shot('g-finish'); await back();
       await p.mouse.move(w * .7, h * .6); await p.mouse.wheel(0, 500); await p.waitForTimeout(400); await shot('h-train-2');
-      await press('Italian Game'); await shot('i-opening');
+      await press('Italian Game'); await shot('i-opening'); await back();
+      // Games from elsewhere: the engine goes over them while you look around.
+      await press('Games');
+      await press('Bring my games'); await shot('l-bring');
+      const field = await p.evaluate(() => { const r = document.querySelector('input').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+      await p.mouse.click(...field); await p.waitForTimeout(400); await p.keyboard.type('tester'); await p.waitForTimeout(300);
+      await press('Get my games', 1500); await shot('m-brought');
+      if (asked.length !== 2) throw Error(`${name}: asked ${asked}`);
+      await until(async () => (await saved('brought'))?.every(g => g.k !== false), 'the engine went over them', 60000);
+      if (!(await saved('mine')).some(x => x.id.startsWith('b') && x.a[0] === 'h5f7')) throw Error(`${name}: the missed mate is no puzzle`);
+      await press('Done'); await shot('n-games');
+      await press('Lost against a 1205'); await shot('o-review');
+      await press('Play on from here', 3000); await shot('p-from-here');
+      const f = await saved('current');
+      if (!f.f || f.m) throw Error(`${name}: played on from ${JSON.stringify(f)}`);
+      await back(); await back();
       // A real threat, then a real trap (Blackburne: Nxe5 looks free).
       for (const [help, m, n] of [['off', 'e2e4 e7e5 a2a3 f8c5 h2h3 d8h4', 'j-mate-threat'], ['trap', 'e2e4 e7e5 g1f3 b8c6 f1c4 c6d4', 'k-real-trap']]) {
         await p.evaluate(([help, m]) => {

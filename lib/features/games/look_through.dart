@@ -1,0 +1,123 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+
+import '../../core/engine.dart';
+import '../../core/judge.dart';
+import '../../core/rules.dart';
+import '../../core/store.dart';
+
+/// Goes over the games you brought in, newest first, and makes puzzles of
+/// the mistakes. A running game always goes first: see [hold].
+class LookThrough extends ChangeNotifier {
+  LookThrough(this._engine, this.store);
+  final Engine Function() _engine;
+  final Store store;
+  static LookThrough? it;
+
+  int _held = 0;
+  bool running = false, stuck = false, paused = false;
+  bool _gone = false;
+  Completer<void>? _free;
+
+  int get left => store.brought.where((g) => !g.looked).length;
+
+  /// Someone needs the engine now.
+  void hold() {
+    if (_held++ == 0 && running) _engine().stop();
+  }
+
+  void release() {
+    if (--_held == 0) _wake();
+  }
+
+  void pause(bool p) {
+    paused = p;
+    if (p && running) _engine().stop();
+    if (!p) _wake();
+    notifyListeners();
+  }
+
+  bool get _wait => _held > 0 || paused;
+  void _wake() {
+    if (_wait) return;
+    _free?.complete();
+    _free = null;
+  }
+
+  /// Looks at a position; a search cut short by a game is done again.
+  Future<List<Line>> _ask(Pos p, {int? depth, int ms = 800, int lines = 1}) async {
+    while (true) {
+      while (_wait && !_gone) {
+        await (_free ??= Completer()).future;
+      }
+      if (_gone) return const [];
+      final out = await _engine().analyse(p.fen, depth: depth, ms: ms, lines: lines);
+      if (!_wait) return out;
+    }
+  }
+
+  Future<void> run() async {
+    if (running) return;
+    running = true;
+    stuck = false;
+    notifyListeners();
+    try {
+      while (!_gone) {
+        final g = store.brought.where((g) => !g.looked).firstOrNull;
+        if (g == null) break;
+        final (notes, puzzles) = await _look(g);
+        if (_gone) return;
+        store.lookedAt(g, notes, puzzles);
+        notifyListeners();
+      }
+    } catch (e) {
+      debugPrint('look through: $e');
+      stuck = true;
+    }
+    running = false;
+    if (!_gone) notifyListeners();
+  }
+
+  /// The chances of whoever is to move.
+  Future<(double, Line?)> _chance(Pos p) async {
+    if (p.legal.isEmpty) return (p.isCheck ? 0.0 : 50.0, null);
+    final l = (await _ask(p, depth: 12)).firstOrNull;
+    return (l == null ? 50.0 : winChance(l.cp), l);
+  }
+
+  Future<(List<MoveNote>, List<MyPuzzle>)> _look(GameRecord g) async {
+    final line = g.positions, notes = <MoveNote>[], puzzles = <MyPuzzle>[];
+    for (var i = 0; i < g.moves.length; i++) {
+      if (line[i].whiteToMove != g.white) continue;
+      final (before, best) = await _chance(line[i]);
+      final after = 100 - (await _chance(line[i + 1])).$1;
+      if (_gone || best == null) return (notes, puzzles);
+      if (before - after < 6 || best.move == g.moves[i]) continue;
+      var note = MoveNote(ply: i, before: before, after: after, best: best.move, pv: best.pv);
+      if (note.verdict.isBad) {
+        // It seems a mistake: look properly before saying so.
+        final slow = await _ask(line[i], ms: 700, lines: 4), next = line[i + 1];
+        final reply = next.legal.isEmpty ? const <Line>[] : await _ask(next, ms: 500);
+        if (_gone || slow.isEmpty) return (notes, puzzles);
+        final now = next.isMate ? 100.0 : reply.isEmpty ? 50.0 : 100 - winChance(reply.first.cp);
+        final top = max(winChance(slow.first.cp), now);
+        note = MoveNote(ply: i, before: top, after: now, best: slow.first.move, pv: slow.first.pv, reply: reply.firstOrNull?.pv ?? const []);
+        if (note.drop < 6 || note.best == g.moves[i]) continue;
+        final good = [for (final l in slow) if (top - winChance(l.cp) <= 4) l.move];
+        if (puzzleFrom(note, line[i], g.moves[i], good, store.now()) case final p?) puzzles.add(p);
+      }
+      notes.add(note);
+    }
+    return (notes, puzzles);
+  }
+
+  @override
+  void dispose() {
+    _gone = true;
+    _free?.complete();
+    _free = null;
+    super.dispose();
+  }
+}

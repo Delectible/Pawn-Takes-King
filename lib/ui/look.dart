@@ -135,13 +135,14 @@ class _BtnState extends State<Btn> {
 
 /// Pages of text and choices: a centred column, never too wide.
 class PageColumn extends StatelessWidget {
-  const PageColumn({super.key, required this.children, this.width = 680});
+  const PageColumn({super.key, required this.children, this.width = 680, this.scroll});
   final List<Widget> children;
   final double width;
+  final ScrollController? scroll;
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
     final side = ((box.maxWidth - width) / 2).clamp(16.0, double.infinity);
-    return ListView(padding: EdgeInsets.fromLTRB(side, 20, side, 32), children: children);
+    return ListView(controller: scroll, padding: EdgeInsets.fromLTRB(side, 20, side, 32), children: children);
   });
 }
 

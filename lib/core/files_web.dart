@@ -17,11 +17,11 @@ void saveFile(String name, String text) {
 }
 
 /// Lets you choose one; null when you change your mind.
-Future<String?> pickFile() {
+Future<String?> pickFile([String kinds = '.json,application/json']) {
   final done = Completer<String?>();
   final input = web.HTMLInputElement()
     ..type = 'file'
-    ..accept = '.json,application/json';
+    ..accept = kinds;
   input
     ..onchange = ((web.Event _) {
       final f = input.files?.item(0);

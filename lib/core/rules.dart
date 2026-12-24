@@ -79,12 +79,28 @@ class Pos {
   }
 
   String? uciOfSan(String san) {
-    String clean(String s) => s.replaceAll(RegExp(r'[+#!?]'), '');
-    for (var i = 0; i < _raw.length; i++) {
-      if (clean(_c.move_to_san(_raw[i])) == clean(san)) return legal[i].uci;
+    final s = san.replaceAll(RegExp(r'[+#!?]|e\.p\.'), '').replaceAll('0', 'O');
+    if (s == 'O-O' || s == 'O-O-O') {
+      final to = s == 'O-O' ? 6 : 2;
+      return legal.where((m) => m.piece == 'k' && fileOf(m.from) == 4 && fileOf(m.to) == to).firstOrNull?.uci;
     }
-    return null;
+    final m = _san.firstMatch(s);
+    if (m == null) return null;
+    final fits = legal.where((x) =>
+        x.piece == (m[1] ?? 'p').toLowerCase() && x.to == m[4] && x.promo == m[5]?.toLowerCase() &&
+        (m[2] == null || x.from[0] == m[2]) && (m[3] == null || x.from[1] == m[3])).toList();
+    return fits.length == 1 ? fits.single.uci : null;
   }
+
+  static final _san = RegExp(r'^([NBRQK])?([a-h])?([1-8])?[x-]?([a-h][1-8])=?([NBRQ])?$');
+
+  /// Half moves since the start of the game.
+  int get ply => (int.parse(fen.split(' ')[5]) - 1) * 2 + (whiteToMove ? 0 : 1);
+
+  /// "12." or "12...": the move about to be played.
+  String get number => '${fen.split(' ')[5]}${whiteToMove ? '.' : '...'}';
+
+  bool get isOver => legal.isEmpty || isDeadDraw;
 
   /// Squares of [byWhite]'s pieces that attack [square] (pins ignored).
   List<String> attackers(String square, {required bool byWhite}) => [

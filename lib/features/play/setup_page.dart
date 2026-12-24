@@ -8,7 +8,9 @@ import '../../main.dart';
 import '../../ui/look.dart';
 import '../../ui/paper.dart';
 import '../../ui/scene.dart';
+import '../games/bring_page.dart';
 import '../train/exercise_page.dart';
+import '../train/train_page.dart';
 import 'game.dart';
 import 'help_picker.dart';
 import 'play_page.dart';
@@ -64,7 +66,7 @@ class _SetupPageState extends State<SetupPage> {
 
   void _start() => _go(PlayPage(white: _next.white, level: s.level, practise: _next.practise));
 
-  void _resume(Json c) => _go(PlayPage(white: c['w'] as bool, level: c['l'] as int, practise: openingById('${c['o']}'), resume: c));
+  void _resume(Json c) => _go(PlayPage(white: c['w'] as bool, level: c['l'] as int, practise: openingById('${c['o']}'), resume: c, from: c['f'] as String?));
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -73,6 +75,8 @@ class _SetupPageState extends State<SetupPage> {
       final shape = widget.shape, c = s.current, t = context.type;
       final running = c != null && (c['m'] as String).isNotEmpty ? c : null;
       final moves = running == null ? 0 : ((running['m'] as String).split(' ').length + 1) ~/ 2, due = s.due.length;
+      // The first visit: just play, or start from what you already do.
+      final fresh = running == null && s.games.isEmpty && s.brought.isEmpty && s.picked.isEmpty;
       final roomy = shape.wide && shape.h > 620;
       final next = running == null ? s.level : running['l'] as int;
       final actions = Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -98,7 +102,13 @@ class _SetupPageState extends State<SetupPage> {
         SizedBox(height: roomy ? 14 : 10),
         Btn(running == null ? 'Play' : 'Carry on', running == null ? _start : () => _resume(running), wide: true, big: true, color: Look.red),
         const SizedBox(height: 8),
-        Row(children: [
+        if (fresh)
+          Row(children: [
+            Expanded(child: Btn('Bring my games', () => Navigator.push(context, page<void>(const BringPage())), quiet: true)),
+            const SizedBox(width: 8),
+            Expanded(child: Btn('Pick openings', () => Navigator.push(context, page<void>(const PickOpenings())), quiet: true)),
+          ])
+        else Row(children: [
           if (running != null) ...[Expanded(child: Btn('New game', _start, quiet: true)), const SizedBox(width: 8)],
           Expanded(
             child: due > 0
@@ -249,7 +259,7 @@ class _Opponent extends StatelessWidget {
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) {
-    final t = context.type, l = context.look, won = Store.it.games.where((g) => g.level == i && g.result == 'won').length;
+    final t = context.type, l = context.look, won = Store.it.games.where((g) => g.level == i && g.result == 'won' && g.start == null).length;
     return Sheet(
       selected: chosen, onTap: onTap,
       color: chosen ? l.ink : l.card,

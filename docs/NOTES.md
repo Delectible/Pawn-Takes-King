@@ -9,10 +9,11 @@
 | `lib/core/repertoire.dart` | The 16 openings taught: lines, ideas, plans, endings. |
 | `lib/core/book.dart`, `puzzles.dart` | Opening names and replies; the puzzle pack. |
 | `lib/core/store.dart` | Everything saved, and when things come back. |
+| `lib/core/pgn.dart`, `bring.dart`, `net*.dart` | Games from elsewhere: reading, keeping, fetching. |
 | `lib/core/files*.dart` | Saving a file and choosing one, in the browser. |
 | `lib/features/play` | Home, setting up and playing (`Game` holds the logic, no widgets); `WhyPage`. |
 | `lib/features/train` | Train tab, an opening's page, solving (`ExercisePage`). |
-| `lib/features/games` | Past games and looking back at one. |
+| `lib/features/games` | Past games, looking back at one, bringing them in (`BringPage`) and going over them (`LookThrough`). |
 | `lib/ui` | `look` colours, type, button; `paper` pieces, the pawn, the march, cut corners, the wipe; `scene` home's picture; `board`; `art` is generated. |
 | `tool/art.js` | Every drawing. After a change: `node tool/make_art.js`. |
 
@@ -47,6 +48,15 @@ An attack is named only when taking would be legal if it were your turn again
 (`Pos.otherSide`): a pinned piece attacks nothing.
 Opening a path numbers your next moves on the board; Watch it plays it out.
 
+**Guess first** (`Help.guess`, `Game.tryMove`): the paths stay hidden until
+you've moved. A path, or a move within 6 points of the best, is played at
+once and counted as found. Anything else waits: the paths appear beside your
+move, and you keep it or take one. Looking first (`reveal`) doesn't count.
+New players start with it. Someone from before 0.3.0 who never chose keeps
+Good paths.
+**Play on from here** (`playOn`): a game with its own start (`from`, saved as
+`f`). It names no opening, so it doesn't count as one you use, and a win
+gives no crown beside the opponent.
 **One of these is a trap** (`Help.trap`): two good paths and one natural move,
 capture, check or attack that costs 12 to 60 points. Giving a piece straight
 away doesn't count: it fools nobody. The wide look over every move is quick,
@@ -71,6 +81,24 @@ Measured 2026-12-23 on 104 moves from quick computer games, against a look of
 which moves become puzzles changed twice in either case. A depth 12 look at
 one position took about 0.04 s in Node here, not in a phone's browser.
 
+## Games from elsewhere
+`readPgn` (`lib/core/pgn.dart`) reads what sites export: comments, clocks and
+side lines are skipped. `bringIn` leaves out other variants, unfinished games,
+those under ten half moves, and any with a move that can't be played. The other
+player's name isn't kept, only the rating. A game's id comes from its time and
+moves, so bringing it in twice adds nothing.
+Chess.com: public pages, one month after another, never several at once.
+Tested with made-up answers only: the real site refused this cloud session
+(403), so **the first real try is in someone's browser**. Lichess goes by file.
+`LookThrough` goes over them, newest first: depth 12 on every position, then a
+slower look only at what seems a mistake. `PlayPage` holds it while a game is
+open (one engine, and stopping a search must only stop your own); a search cut
+short is done again. Each finished game is saved, so closing loses one at most.
+Measured 2026-12-24 in Node: 6 seconds a game, so 100 in about 10 minutes; a
+phone is slower, how much isn't known. All 12 puzzles tried held up in a look
+of 1.8 seconds. Ten of these puzzles come up a day.
+With many games in, an opening shows under Yours from one game in 25.
+
 ## The computer
 Beginner, Casual and Improver look at twelve moves shallowly and pick by
 chance, better ones more often (`looseness`). Club and up use Stockfish's
@@ -86,7 +114,7 @@ opening tends to give (`endThemes`): that link is a rule of thumb.
 The ideas, plans and endings are written by Claude; the moves are checked
 by Stockfish (none costs over 6 points), the words by nobody yet.
 
-## Data (all bundled, nothing is fetched)
+## Data (all bundled; only games you ask for are fetched)
 - Puzzles: Lichess database, CC0. `tool/build_puzzles.py` (4,386 out of the
   first 900,000; popularity 88+, 500+ plays, rated 400 to 2300).
 - Openings: lichess-org/chess-openings, CC0. `tool/build_book_test.dart`.
@@ -97,8 +125,9 @@ by Stockfish (none costs over 6 points), the words by nobody yet.
 
 ## Saving
 `shared_preferences` (the browser's local storage): `games`, `mine`
-(puzzles), `current` (the game being played), `you`. No account, nothing
-leaves the device; clearing the site's data loses it. A list that can't be
+(puzzles), `current` (the game being played), `you`, and `brought` (up to 300 games
+from elsewhere, with room of their own for 300 puzzles, ids starting `b`). No
+account; only a username you type leaves the device, to Chess.com; clearing the site's data loses it. A list that can't be
 read is kept as `<name>.bad` and the rest loads. Your move is saved the moment
 it's on the board, before its verdict; a finished game stays in `current` until
 it's recorded, so carrying on records it. A move closed before its verdict is
@@ -117,7 +146,8 @@ connections in its first hour (seen from cloud sessions only). It's a Cloudflare
 Tonight's, since 2026-12-22. Update it from any session with
 `node tool/deploy.js` after a wasm build. The build's files are packed inside
 the Worker, because a session can't upload them separately (the proxy replaces
-the one-time upload token: 401, or 8000013 on Pages). 2.9 of 3 MB is used: a
+the one-time upload token: 401, or 8000013 on Pages). 2.9 of 3 MB is used, with
+the icons cut to 256 colours to fit: a
 bigger build needs CI or files kept elsewhere. The Worker's custom domain
 makes its own DNS record. Headers are set in `tool/deploy.js`, not `_headers`.
 

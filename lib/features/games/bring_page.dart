@@ -1,0 +1,263 @@
+import 'package:flutter/material.dart';
+
+import '../../core/book.dart';
+import '../../core/bring.dart';
+import '../../core/files.dart' if (dart.library.js_interop) '../../core/files_web.dart';
+import '../../core/net.dart' if (dart.library.js_interop) '../../core/net_web.dart';
+import '../../core/pgn.dart';
+import '../../core/repertoire.dart';
+import '../../core/store.dart';
+import '../../ui/look.dart';
+import '../../ui/paper.dart';
+import 'look_through.dart';
+
+/// Your games from elsewhere: by username, from a file, or pasted.
+class BringPage extends StatefulWidget {
+  const BringPage({super.key});
+  @override
+  State<BringPage> createState() => _BringPageState();
+}
+
+class _BringPageState extends State<BringPage> {
+  late final _name = TextEditingController(text: Store.it.name);
+  final _paste = TextEditingController();
+  final _scroll = ScrollController();
+
+  /// Read from a file, waiting to hear which player is you.
+  List<PgnGame> _read = [];
+  List<String> _players = [];
+  bool _busy = false, _pasting = false;
+  String? _said;
+  bool _done = false;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _paste.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _say(String? s) {
+    if (mounted) setState(() => _said = s);
+  }
+
+  /// What there is to say or ask stands at the top.
+  void _up() => _scroll.hasClients ? _scroll.animateTo(0, duration: const Duration(milliseconds: 260), curve: Curves.easeInOut).ignore() : null;
+
+  Future<void> _fetch() async {
+    final name = _name.text.trim();
+    if (name.isEmpty || _busy) return;
+    FocusScope.of(context).unfocus();
+    _up();
+    setState(() {
+      _busy = true;
+      _done = false;
+      _players = [];
+      _said = 'Asking Chess.com…';
+    });
+    try {
+      final g = await fromChessCom(name, getText, onCount: (n) => _say('$n games so far…'));
+      if (g.isEmpty) {
+        _say('No rapid or blitz games there in the last two years.');
+      } else {
+        Store.it
+          ..name = name
+          ..saveYou();
+        await _add(g, name, 'Chess.com');
+      }
+    } on NetFail catch (e) {
+      _say(switch (e.status) {
+        404 => 'Chess.com doesn’t know that name. Check the spelling.',
+        0 => 'Chess.com couldn’t be reached. Check your connection, or use a file.',
+        _ => 'Chess.com won’t answer just now. Try again in a while, or use a file.',
+      });
+    } catch (e) {
+      debugPrint('chess.com: $e');
+      _say('Chess.com sent something unexpected. Try a file instead.');
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _file() async {
+    try {
+      final f = await pickFile('.pgn,.txt,application/x-chess-pgn,text/plain');
+      if (f != null) _take(f);
+    } catch (e) {
+      debugPrint('pgn: $e');
+      _say('The file couldn’t be read.');
+    }
+  }
+
+  void _take(String text) {
+    if (!mounted) return;
+    final g = readPgn(text).toList();
+    FocusScope.of(context).unfocus();
+    _up();
+    setState(() {
+      _done = false;
+      _read = g;
+      _players = playersIn(g).take(6).toList();
+      _said = g.isEmpty
+          ? 'No games found in that. It should be a PGN file, the kind chess sites export.'
+          : _players.isEmpty ? 'The games don’t say who played, so I can’t tell which side is you.' : null;
+    });
+  }
+
+  Future<void> _add(List<PgnGame> g, String me, String from) async {
+    setState(() => _busy = true);
+    Book? book;
+    try {
+      book = await Book.load();
+    } catch (e) {
+      debugPrint('book: $e');
+    }
+    final out = <GameRecord>[];
+    for (final (i, x) in g.indexed) {
+      if (!mounted) return;
+      if (i % 5 == 0) {
+        _say('Reading game ${i + 1} of ${g.length}…');
+        await Future<void>.delayed(Duration.zero);
+      }
+      if (bringIn(x, me, from: from, book: book) case final r?) out.add(r);
+    }
+    final n = Store.it.bring(out), left = g.length - out.length;
+    LookThrough.it?.run().ignore();
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _players = [];
+      _read = [];
+      _done = out.isNotEmpty;
+      _said = [
+        if (n > 0) 'Added $n ${n == 1 ? 'game' : 'games'}. The engine goes through them while you do other things.' else if (out.isNotEmpty) 'You already had these games.',
+        if (left > 0) '$left left out: another variant, unfinished, very short or not yours.',
+      ].join(' ');
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.type, l = context.look, yours = Store.it.yours.where((o) => Store.it.playedCount(o) > 0).take(5).toList();
+    InputDecoration box(String hint) => InputDecoration(
+      hintText: hint, hintStyle: t.bodyLarge!.copyWith(color: l.soft), filled: true, fillColor: l.card,
+      border: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: l.line, width: 1.5)),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: l.line, width: 1.5)),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: l.ink, width: 3)),
+    );
+    return Scaffold(
+      appBar: AppBar(backgroundColor: Colors.transparent, scrolledUnderElevation: 0, toolbarHeight: 48),
+      body: PageColumn(width: 560, scroll: _scroll, children: [
+        Text('Bring your games', style: t.headlineLarge),
+        const SizedBox(height: 6),
+        Text('Your openings are found, and your real mistakes become puzzles. The games stay on this device.', style: t.bodyLarge),
+        if (_said != null || _done) ...[
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: ShapeDecoration(color: l.card, shape: const CutBorder(cut: 20)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                Guide(mood: _busy ? Mood.thinking : _done ? Mood.proud : Mood.worried, beat: _done, size: 58),
+                const SizedBox(width: 8),
+                Expanded(child: Semantics(liveRegion: true, child: Text(_said ?? '', style: t.titleMedium))),
+              ]),
+              if (_done) ...[
+                if (yours.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text('You play', style: t.titleLarge),
+                  const SizedBox(height: 4),
+                  for (final o in yours) _count(context, o),
+                ],
+                const SizedBox(height: 12),
+                const LookStatus(stay: true),
+                const SizedBox(height: 12),
+                Btn('Done', () => Navigator.pop(context), color: Look.red),
+              ],
+            ]),
+          ),
+        ],
+        if (_players.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          Text('${_read.length} ${_read.length == 1 ? 'game' : 'games'} found. Which player is you?', style: t.titleLarge),
+          const SizedBox(height: 10),
+          Picks<String>(options: {for (final p in _players) p: p}, chosen: (_) => false, onPick: (p) => _busy ? null : _add(_read, p, 'file')),
+        ],
+        const SizedBox(height: 24),
+        Text('From Chess.com', style: t.titleLarge),
+        const SizedBox(height: 4),
+        Text('Your last 100 rapid and blitz games. Only the username is sent, to Chess.com.', style: t.bodyMedium),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _name, style: t.titleMedium, autocorrect: false, enableSuggestions: false, textInputAction: TextInputAction.go,
+          decoration: box('Your username there'), onSubmitted: (_) => _fetch(),
+        ),
+        const SizedBox(height: 10),
+        Align(alignment: Alignment.centerLeft, child: Btn('Get my games', _busy ? null : _fetch, color: Look.red)),
+        const SizedBox(height: 26),
+        Text('From a file', style: t.titleLarge),
+        const SizedBox(height: 4),
+        Text('Any site works, Lichess too: export your games there as PGN.', style: t.bodyMedium),
+        const SizedBox(height: 10),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          Btn('Choose a file', _busy ? null : _file),
+          Btn('Paste instead', _busy ? null : () => setState(() => _pasting = !_pasting), quiet: true),
+        ]),
+        if (_pasting) ...[
+          const SizedBox(height: 10),
+          TextField(controller: _paste, style: t.bodyMedium, minLines: 4, maxLines: 8, autocorrect: false, decoration: box('Paste the PGN here')),
+          const SizedBox(height: 10),
+          Align(alignment: Alignment.centerLeft, child: Btn('Read these games', _busy ? null : () => _take(_paste.text))),
+        ],
+      ]),
+    );
+  }
+
+  Widget _count(BuildContext context, Opening o) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: Row(children: [
+      Expanded(child: Text('${o.name}, as ${o.white ? 'White' : 'Black'}', style: context.type.bodyLarge)),
+      Text('${Store.it.playedCount(o)} played, ${Store.it.wonWith(o)} won', style: context.type.bodyMedium),
+    ]),
+  );
+}
+
+/// How far the engine is through the games you brought in; nothing when
+/// there's nothing to look at.
+class LookStatus extends StatelessWidget {
+  const LookStatus({super.key, this.space = 0, this.stay = false});
+  final double space;
+
+  /// Says so when it's done, in place of going away and moving what's below.
+  final bool stay;
+  @override
+  Widget build(BuildContext context) {
+    final k = LookThrough.it;
+    if (k == null) return const SizedBox();
+    return ListenableBuilder(
+      listenable: k,
+      builder: (context, _) {
+        final t = context.type, s = Store.it, all = s.brought.length, left = k.left;
+        if (left == 0 && !stay) return const SizedBox();
+        final found = s.mine.where((p) => p.id.startsWith('b')).length;
+        return Padding(
+          padding: EdgeInsets.only(bottom: space),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Expanded(
+                child: Text(
+                  left == 0 ? 'All $all ${all == 1 ? 'game' : 'games'} looked through, $found ${found == 1 ? 'puzzle' : 'puzzles'} found.' : k.stuck ? 'The chess engine didn’t answer.' : '${k.paused ? 'Paused' : 'Looking for your mistakes'}: ${all - left} of $all games, $found ${found == 1 ? 'puzzle' : 'puzzles'} so far.',
+                  style: t.bodyMedium,
+                ),
+              ),
+              const SizedBox(width: 10, height: 46),
+              if (left == 0) const SizedBox() else if (k.stuck) Btn('Try again', () => k.run().ignore(), quiet: true) else Btn(k.paused ? 'Go on' : 'Pause', () => k.pause(!k.paused), quiet: true),
+            ]),
+            const SizedBox(height: 6),
+            ExcludeSemantics(child: LinearProgressIndicator(value: all == 0 ? 1 : (all - left) / all, minHeight: 6, color: Look.red, backgroundColor: context.look.line)),
+          ]),
+        );
+      },
+    );
+  }
+}

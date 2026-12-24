@@ -70,12 +70,38 @@ put('web/index.html', html);
 if (process.argv[2] === '--no-icons') return;
 const { chromium } = require('playwright');
 const mark = r => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100%" height="100%" style="display:block"><clipPath id="m"><rect width="100" height="100" rx="${r}"/></clipPath><g clip-path="url(#m)"><path fill="${A.red}" d="M0 0H100V100H0Z"/><g transform="translate(50 52) scale(.25) translate(-205 -235)"><path fill="${A.day.ray}" d="${A.rays}"/></g><path fill="${A.ink}" d="M0 88L100 62V100H0Z"/><g transform="translate(90 42) rotate(76) scale(.5)">${A.draw('k', 'b', { shadow: false })}</g><g transform="translate(1 16) scale(.72)">${A.draw('p', 'w')}</g></g></svg>`;
+// A PNG with its 256 commonest colours, every pixel the nearest: flat
+// drawings look the same at a third of the size (the site has 3 MB in all).
+const small = (px, w, t) => {
+  const z = require('zlib'), n = new Map(), rgba = i => px.readUInt32BE(i * 4);
+  for (let i = 0; i < w * t; i++) n.set(rgba(i), (n.get(rgba(i)) || 0) + 1);
+  const pal = [...n].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, 256).map(e => e[0]), at = new Map(pal.map((c, i) => [c, i])), split = c => [c >>> 24, c >>> 16 & 255, c >>> 8 & 255, c & 255];
+  const parts = pal.map(split);
+  const near = c => {
+    if (at.has(c)) return at.get(c);
+    const s = split(c); let best = 0, d = 1e9;
+    parts.forEach((q, i) => { const e = q.reduce((a, x, k) => a + (x - s[k]) ** 2, 0); if (e < d) { d = e; best = i; } });
+    at.set(c, best); return best;
+  };
+  const raw = Buffer.alloc((w + 1) * t);
+  for (let y = 0; y < t; y++) for (let x = 0; x < w; x++) raw[y * (w + 1) + 1 + x] = near(rgba(y * w + x));
+  const chunk = (k, d) => { const b = Buffer.concat([Buffer.from(k), d]), o = Buffer.alloc(b.length + 8); o.writeUInt32BE(d.length); b.copy(o, 4); o.writeUInt32BE(z.crc32(b), b.length + 4); return o; };
+  const head = Buffer.alloc(13); head.writeUInt32BE(w); head.writeUInt32BE(t, 4); head[8] = 8; head[9] = 3;
+  return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', head), chunk('PLTE', Buffer.from(parts.flatMap(q => q.slice(0, 3)))), chunk('tRNS', Buffer.from(parts.map(q => q[3]))), chunk('IDAT', z.deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
+};
 (async () => {
   const b = await chromium.launch(), p = await b.newPage();
   const shot = async (h, w, t, out) => {
     await p.setViewportSize({ width: w, height: t });
     await p.setContent(`<body style="margin:0;background:transparent">${h}</body>`);
-    await p.screenshot({ path: path.join(root, out), omitBackground: true });
+    const png = (await p.screenshot({ omitBackground: true })).toString('base64');
+    const px = await p.evaluate(async ([png, w, t]) => {
+      const i = new Image(); i.src = 'data:image/png;base64,' + png; await i.decode();
+      const c = new OffscreenCanvas(w, t).getContext('2d'); c.drawImage(i, 0, 0);
+      let s = ''; for (const v of c.getImageData(0, 0, w, t).data) s += String.fromCharCode(v);
+      return btoa(s);
+    }, [png, w, t]);
+    fs.writeFileSync(path.join(root, out), small(Buffer.from(px, 'base64'), w, t));
   };
   for (const [s, r, o] of [[192, 22, 'web/icons/Icon-192.png'], [512, 22, 'web/icons/Icon-512.png'], [512, 0, 'web/icons/Icon-maskable-512.png'], [192, 0, 'web/icons/Icon-maskable-192.png'], [64, 22, 'web/favicon.png']]) await shot(mark(r), s, s, o);
   const d = A.day;

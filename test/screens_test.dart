@@ -8,6 +8,7 @@ import 'package:pawn_takes_king/core/puzzles.dart';
 import 'package:pawn_takes_king/core/repertoire.dart';
 import 'package:pawn_takes_king/core/rules.dart';
 import 'package:pawn_takes_king/core/store.dart';
+import 'package:pawn_takes_king/features/games/look_through.dart';
 import 'package:pawn_takes_king/features/play/why_page.dart';
 import 'package:pawn_takes_king/features/train/exercise_page.dart';
 import 'package:pawn_takes_king/features/train/train_page.dart';
@@ -41,6 +42,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     Store.it = Store(await SharedPreferences.getInstance())
       ..picked = {'italian', 'sicilian', 'qgd', 'open'}
+      ..help = Help.paths
       ..saveYou();
     app.engine = FakeEngine({});
     await t.runAsync(Book.load); // big files load off the test's clock
@@ -146,6 +148,61 @@ void main() {
   });
 
   for (final e in sizes.entries) {
+    testWidgets('bringing games in, looking back and playing on fit: ${e.key}', (t) async {
+      await open(t, e.value);
+      Store.it.picked = {};
+      Store.it.help = Help.guess;
+      Store.it.saveYou();
+      LookThrough.it = LookThrough(() => app.engine, Store.it);
+      addTearDown(() => LookThrough.it = null);
+      await t.pumpAndSettle();
+      await t.tap(find.widgetWithText(Btn, 'Bring my games').hitTestable().first);
+      await t.pumpAndSettle();
+      Future<void> press(String s) async {
+        // A list only makes what's near the screen.
+        for (var i = 0; i < 20 && find.text(s).evaluate().isEmpty; i++) {
+          await t.drag(find.byType(ListView).last, const Offset(0, -120));
+          await t.pump();
+        }
+        await t.ensureVisible(find.text(s).last);
+        await t.pump(const Duration(milliseconds: 400));
+        await t.tap(find.text(s).last);
+        await t.pump(const Duration(milliseconds: 400));
+        await t.pump(const Duration(milliseconds: 400));
+      }
+
+      await press('Paste instead');
+      const m = '1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qh4 Be7 5. Qg3 O-O 6. Nf3 d6 0-1';
+      await t.enterText(find.byType(TextField).last, '[White "A rather long name here"]\n[Black "other"]\n[BlackElo "1300"]\n[Result "0-1"]\n\n$m');
+      await press('Read these games');
+      LookThrough.it!.hold();
+      await press('A rather long name here');
+      await t.pump(const Duration(seconds: 1));
+      expect(Store.it.brought.single.result, 'lost');
+      expect(find.textContaining('Added 1 game.'), findsOneWidget);
+      LookThrough.it!.release();
+      await t.pump(const Duration(seconds: 1));
+      await press('Done');
+      await t.pump(const Duration(seconds: 1));
+      await t.tap(find.text('Games').last);
+      await t.pumpAndSettle();
+      await press('Lost against a 1300');
+      await t.pump(const Duration(seconds: 1));
+      await t.tap(find.byTooltip('Start'));
+      await t.pump();
+      await t.tap(find.byTooltip('Forward one move'));
+      await t.pump();
+      await press('Play on from here');
+      for (var i = 0; i < 6; i++) {
+        await t.pump(const Duration(milliseconds: 300));
+      }
+      expect(Store.it.current!['f'], contains('4P3'));
+      expect(Store.it.current!['m'], isNotEmpty);
+      expect(find.widgetWithText(Btn, 'Show me the paths'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 5));
+    });
+
     testWidgets('why a move was bad, and the help sheet, fit: ${e.key}', (t) async {
       await open(t, e.value);
       final from = uciLine('f3 e5').fold(Pos.start(), (Pos p, m) => p.play(m));

@@ -33,10 +33,10 @@ const levels = [
 /// your moves.
 class Game extends ChangeNotifier {
   Game({
-    required this.engine, required this.store, required this.white, required this.level, this.book, this.practise,
+    required this.engine, required this.store, required this.white, required this.level, this.book, this.practise, this.from,
     Random? random, this.botPause = const Duration(milliseconds: 450),
   }) : _r = random ?? Random() {
-    line = [Pos.start()];
+    line = [from == null ? Pos.start() : Pos(from!)];
   }
 
   final Engine engine;
@@ -44,6 +44,9 @@ class Game extends ChangeNotifier {
   final bool white;
   final int level;
   final Book? book;
+
+  /// Played on from this position, not from the usual start.
+  final String? from;
 
   /// The computer steers for this opening while it can.
   final Opening? practise;
@@ -73,6 +76,16 @@ class Game extends ChangeNotifier {
   /// What they want, once asked: null while not asked or still looking.
   GamePath? threat;
   bool threatAsked = false, threatKnown = false;
+
+  /// "Guess first": your move while it's compared with the paths, and
+  /// whether they're on show by now.
+  String? guess;
+  bool revealed = false;
+
+  /// Guesses so far, and those that were as good as a path. [found] is what
+  /// to say about the last one.
+  int guesses = 0, guessedRight = 0;
+  String? found;
   int _turn = 0;
   bool _gone = false;
   Future<void>? _analysis;
@@ -94,6 +107,10 @@ class Game extends ChangeNotifier {
       trapsShown = a;
       trapsSpotted = b;
     }
+    if (j['y'] case [final int a, final int b]) {
+      guesses = a;
+      guessedRight = b;
+    }
     _asGood.addAll({for (final e in (j['g'] as Json).entries) int.parse(e.key): (e.value as List<dynamic>).cast<String>()});
     _next();
   }
@@ -101,7 +118,7 @@ class Game extends ChangeNotifier {
   void _push(String m) {
     moves.add(m);
     line.add(pos.play(m));
-    opening = book?.nameOf(pos) ?? opening;
+    if (from == null) opening = book?.nameOf(pos) ?? opening;
   }
 
   /// [judging]: your move is on the board but has no verdict yet. Even a won
@@ -112,6 +129,8 @@ class Game extends ChangeNotifier {
           'm': moves.join(' '), 'w': white, 'l': level, 'o': practise?.id, 'n': [for (final n in notes) n.json],
           'g': {for (final e in _asGood.entries) '${e.key}': e.value},
           if (takenBack.isNotEmpty) 't': [for (final p in takenBack) p.json],
+          if (from != null) 'f': from,
+          if (guesses > 0) 'y': [guesses, guessedRight],
           if (trapsShown > 0) 'x': [trapsShown, trapsSpotted],
         });
 
@@ -124,6 +143,8 @@ class Game extends ChangeNotifier {
     paths = [];
     _lines = [];
     _clearThreat();
+    guess = null;
+    revealed = false;
     _checkOver();
     _save();
     if (!over) _analysis = yourTurn ? _findPaths(_turn) : _botMove(_turn);
@@ -191,13 +212,63 @@ class Game extends ChangeNotifier {
     _tell();
   }
 
-  Future<void> play(String uci) async {
+  /// Your move while guessing first. As good as a path: it's played, and you
+  /// hear so. If not, the paths appear and you choose: keep it or take one.
+  Future<void> tryMove(String uci) async {
+    if (!yourTurn || !pos.isLegal(uci) || guess != null && !revealed) return;
+    if (store.help != Help.guess || revealed || engineLost) return play(uci);
+    final turn = _turn;
+    guess = uci;
+    _tell();
+    try {
+      if (paths.isEmpty) await _analysis;
+      if (turn != _turn || _gone) return;
+      if (paths.isEmpty) return await play(uci);
+      final i = paths.indexWhere((p) => p.line.move == uci), top = winChance(_lines.first.cp);
+      var ok = i >= 0 || pos.play(uci).isMate;
+      if (!ok) {
+        final hit = _lines.where((l) => l.move == uci).firstOrNull, next = pos.play(uci);
+        final double now;
+        if (hit != null) {
+          now = winChance(hit.cp);
+        } else {
+          final reply = next.isOver ? const <Line>[] : await engine.analyse(next.fen, ms: 350);
+          if (turn != _turn || _gone) return;
+          now = reply.isEmpty ? 50 : winChance(-reply.first.cp);
+        }
+        ok = top - now < 6;
+      }
+      guesses++;
+      if (ok) {
+        guessedRight++;
+        await play(uci, said: i >= 0 ? 'You found path ${'ABC'[i]}. ' : 'As good as the paths. ');
+        return;
+      }
+    } catch (e) {
+      debugPrint('engine: $e');
+      if (turn == _turn && !_gone) return play(uci);
+    }
+    if (turn != _turn || _gone) return;
+    revealed = true;
+    _save();
+    _tell();
+  }
+
+  /// Shows the paths without a guess: this turn doesn't count.
+  void reveal() {
+    revealed = true;
+    _tell();
+  }
+
+  Future<void> play(String uci, {String? said}) async {
     if (!yourTurn || !pos.isLegal(uci)) return;
     final before = pos, ply = moves.length, turn = ++_turn;
     var lines = _lines;
     final shown = store.showPaths ? paths : const <GamePath>[];
     final searching = thinking || (threatAsked && !threatKnown);
     lastNote = null;
+    found = said;
+    guess = null;
     lastTrap = shown.where((p) => p.trap).firstOrNull;
     if (lastTrap case final t?) {
       trapsShown++;
@@ -284,7 +355,7 @@ class Game extends ChangeNotifier {
         if (d.moves.length > moves.length && listEquals(d.moves.take(moves.length).toList(), moves)) d.moves[moves.length],
     ];
     if (steer.isNotEmpty) return steer[_r.nextInt(steer.length)];
-    if (moves.length < 10) {
+    if (moves.length < 10 && from == null) {
       final b = book?.reply(moves, _r);
       if (b != null && pos.isLegal(b)) return b;
     }
@@ -316,18 +387,19 @@ class Game extends ChangeNotifier {
       if (!takenBack.any((x) => x.fen == p.fen && x.played == p.played)) takenBack.add(p);
     }
     lastTrap = null;
+    found = null;
     do {
       moves.removeLast();
       line.removeLast();
     } while (pos.whiteToMove != white);
     notes.removeWhere((n) => n.ply >= moves.length);
     _asGood.removeWhere((k, _) => k >= moves.length);
-    opening = line.map((p) => book?.nameOf(p)).nonNulls.lastOrNull;
+    if (from == null) opening = line.map((p) => book?.nameOf(p)).nonNulls.lastOrNull;
     lastNote = null;
     _next();
   }
 
-  bool get canTakeBack => !_recorded && moves.length > (white ? 0 : 1);
+  bool get canTakeBack => !_recorded && line.take(line.length - 1).any((p) => p.whiteToMove == white);
 
   void resign() {
     if (over) return;
@@ -370,7 +442,7 @@ class Game extends ChangeNotifier {
     final found = puzzlesFrom(id);
     newPuzzles = found.length;
     store.addGame(
-      GameRecord(id: id, at: store.now(), white: white, level: level, moves: [...moves], result: result!, opening: opening, notes: [...notes]),
+      GameRecord(id: id, at: store.now(), white: white, level: level, moves: [...moves], result: result!, opening: opening, notes: [...notes], start: from),
       found,
     );
   }
@@ -391,16 +463,7 @@ class Game extends ChangeNotifier {
     ];
   }
 
-  MyPuzzle? _puzzle(MoveNote n) {
-    final good = _asGood[n.ply] ?? [n.best];
-    // Lost anyway, or nearly any move would do: nothing to learn from.
-    if (n.drop < 12 || n.before < 20 || good.length > 3 || good.contains(moves[n.ply])) return null;
-    final p = line[n.ply];
-    return MyPuzzle(
-      id: '', fen: p.fen, accept: good, pv: n.pv, played: moves[n.ply], phase: p.phaseAt(n.ply), due: store.now(),
-      reply: n.reply, after: n.after,
-    );
-  }
+  MyPuzzle? _puzzle(MoveNote n) => puzzleFrom(n, line[n.ply], moves[n.ply], _asGood[n.ply] ?? [n.best], store.now());
 
   @override
   void dispose() {

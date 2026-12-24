@@ -5,13 +5,14 @@ import '../../ui/board.dart';
 import '../../ui/look.dart';
 import '../../ui/paper.dart';
 
-/// What the board tells you on your turn: good paths, a trap among them, or
+/// What the board tells you on your turn: your guess first, good paths, a trap among them, or
 /// nothing.
 class HelpPicker extends StatelessWidget {
   const HelpPicker({super.key, this.onPick});
   final VoidCallback? onPick;
 
   static const words = {
+    Help.guess: ('Guess first', 'Make your move, then see if it was one of the good ones.'),
     Help.paths: ('Good paths', 'Two or three good moves, and where they lead.'),
     Help.trap: ('One of these is a trap', 'One path looks good and loses. Find it before you move.'),
     Help.off: ('On my own', 'No paths until you ask.'),
@@ -38,6 +39,10 @@ class HelpPicker extends StatelessWidget {
                 width: 58, height: 32,
                 child: switch (e.key) {
                   Help.off => const Center(child: PieceIcon('p', white: true, size: 36)),
+                  Help.guess => const Stack(children: [
+                    PieceIcon('p', size: 32),
+                    Positioned(left: 27, child: PathBadge(0, size: 30)),
+                  ]),
                   _ => Stack(children: [
                     for (var i = 0; i < (e.key == Help.trap ? 2 : 3); i++) Positioned(left: i * 14, child: PathBadge(i, size: 30)),
                     if (e.key == Help.trap)

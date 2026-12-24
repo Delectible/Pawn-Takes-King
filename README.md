@@ -3,8 +3,8 @@
 # Pawn Takes King
 
 A chess trainer. Play the computer and see two or three good paths on every
-move, with why they're good and where they lead. Your mistakes become
-puzzles, and the openings you use get their own lines, middlegames and
+move, with why they're good and where they lead. Bring in the games you've
+played elsewhere. Your mistakes become puzzles, and the openings you use get their own lines, middlegames and
 endings to train. A prototype; the name is tentative.
 
 ```bash

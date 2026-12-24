@@ -3,6 +3,22 @@
 Every request, numbered. `[ ]` planned, `[~]` in progress, `[x]` done
 (→ version, date), `[-]` dropped.
 
+## 0.3.0 (requested 2026-12-24 with "go with the planner", not live yet)
+
+- [x] **4.1 Bring in the games you've already played**, from a file any chess
+  site exports, pasted, or by Chess.com username. → 0.3.0 · 2026-12-24
+- [x] **4.2 Your openings from those games**, with how often you play and win
+  them. → 0.3.0 · 2026-12-24
+- [x] **4.3 Your old mistakes become puzzles**: the engine goes through the
+  games by itself, waits while you play, and goes on where it stopped.
+  → 0.3.0 · 2026-12-24
+- [x] **4.4 Guess first**: make your move, then see if it was a good one. New
+  players start with it; your own choice is kept. → 0.3.0 · 2026-12-24
+- [x] **4.5 Play on from here**, after a puzzle, at the end of a line and
+  anywhere in a past game. → 0.3.0 · 2026-12-24
+- [x] **4.6 Three ways in** on a first visit: play, bring my games, pick
+  openings. → 0.3.0 · 2026-12-24
+
 ## 0.2.0 (requested 2026-12-24, live 2026-12-24)
 
 - [x] **3.1 A whole new look: the small one wins.** Our own cut-paper pieces,

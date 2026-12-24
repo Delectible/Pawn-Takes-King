@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/engine.dart';
 import 'core/store.dart';
+import 'features/games/look_through.dart';
 import 'features/games/review_page.dart';
 import 'features/play/setup_page.dart';
 import 'features/train/train_page.dart';
@@ -17,6 +20,7 @@ Engine engine = UciEngine();
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   Store.it = Store(await SharedPreferences.getInstance());
+  LookThrough.it = LookThrough(() => engine, Store.it);
   runApp(const App());
 }
 
@@ -49,6 +53,13 @@ class Home extends StatefulWidget {
 
 class _HomeState extends State<Home> {
   int _tab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // Games brought in and not looked at yet: go on, once the app is up.
+    if ((LookThrough.it?.left ?? 0) > 0) Timer(const Duration(seconds: 3), () => LookThrough.it?.run().ignore());
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
