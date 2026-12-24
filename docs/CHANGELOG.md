@@ -3,7 +3,7 @@
 Every request, numbered. `[ ]` planned, `[~]` in progress, `[x]` done
 (→ version, date), `[-]` dropped.
 
-## 0.2.0 (requested 2026-12-24, built, not live)
+## 0.2.0 (requested 2026-12-24, live 2026-12-24)
 
 - [x] **3.1 A whole new look: the small one wins.** Our own cut-paper pieces,
   big poster type, day and night, and home as a scene where the pawn topples
