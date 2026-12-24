@@ -97,19 +97,26 @@ GamePath? threatIn(Pos theirs, List<Line> lines, double now) {
   return e.aim == Aim.mate || gain >= 12 || (e.aim == Aim.win && gain >= 6) ? e : null;
 }
 
-/// A move that looks good and costs a lot: a capture, a check or an attack
-/// that loses between 12 and 60 points of winning chance. Its reason has to be
-/// true and may not promise material.
+/// A move that looks good and costs a lot: a capture, a check, an attack or a
+/// natural move that loses between 12 and 60 points of winning chance. Its
+/// reason has to be true and may not promise material. Simply giving a piece
+/// away fools nobody, so what's wrong is never the very next capture.
 List<GamePath> trapsIn(Pos pos, List<Line> lines) {
   final ok = [for (final l in lines) if (l.pv.length > 1 && pos.isLegal(l.move)) l];
   if (ok.isEmpty) return [];
-  final best = winChance(ok.first.cp);
-  return [
-    for (final l in ok)
-      if (best - winChance(l.cp) case final d when d >= 12 && d <= 60)
-        if (explain(pos, l) case final e when e.aim == Aim.attack || e.aim == Aim.trade || (pos.move(l.move)!.captured != null && e.aim != Aim.win && e.aim != Aim.mate))
-          GamePath(e.line, e.san, e.aim, e.why, e.plan, trap: true),
-  ];
+  final best = winChance(ok.first.cp), out = <GamePath>[];
+  for (final l in ok) {
+    final cost = best - winChance(l.cp), m = pos.move(l.move)!;
+    if (cost < 12 || cost > 60) continue;
+    final taken = l.pv[1].substring(2, 4) == m.to;
+    if (taken && worth[m.piece]! > (worth[m.captured] ?? 0)) continue;
+    final e = explain(pos, l);
+    if (!const {Aim.attack, Aim.trade, Aim.develop, Aim.centre, Aim.safety}.contains(e.aim)) continue;
+    // Said as "your rook for the pawn", it gives itself away.
+    if (e.why.startsWith('Trades') && worth[m.piece]! > worth[m.captured]! + 1) continue;
+    out.add(GamePath(e.line, e.san, e.aim, e.why, e.plan, trap: true));
+  }
+  return out;
 }
 
 /// Two or three paths out of the engine's [lines]: always the best one, then

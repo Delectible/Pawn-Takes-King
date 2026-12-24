@@ -47,11 +47,13 @@ An attack is named only when taking would be legal if it were your turn again
 (`Pos.otherSide`): a pinned piece attacks nothing.
 Opening a path numbers your next moves on the board; Watch it plays it out.
 
-**One of these is a trap** (`Help.trap`): two good paths and one that takes,
-checks or attacks but costs 12 to 60 points. The wide look over every move is
-quick, so its candidate is checked again by itself before it's shown. Scores
-and plans are hidden then; the reason is still true. With no believable trap
-it says so.
+**One of these is a trap** (`Help.trap`): two good paths and one natural move,
+capture, check or attack that costs 12 to 60 points. Giving a piece straight
+away doesn't count: it fools nobody. The wide look over every move is quick,
+so its candidate is checked again by itself before it's shown. Scores and
+plans are hidden then; the reason is still true. With no believable trap it
+says so. Measured 2026-12-24: one in 38 of 66 positions from quick computer
+games, and all 38 still cost 12 or more after a longer look.
 **What do they want?** is their best move if you passed, shown only when it
 mates or gains (`threatIn`). In check there is no passing, so it says that.
 **Show me why** plays their answer to your mistake (`punishment`), kept in the
