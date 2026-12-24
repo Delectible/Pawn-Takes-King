@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import '../../core/climb.dart';
 import '../../core/engine.dart';
 import '../../core/judge.dart';
 import '../../core/rules.dart';
@@ -66,10 +67,18 @@ class LookThrough extends ChangeNotifier {
     try {
       while (!_gone) {
         final g = store.brought.where((g) => !g.looked).firstOrNull;
-        if (g == null) break;
+        if (g == null) {
+          // Looked at before 0.4.0: only the marks are missing.
+          final old = store.brought.where((g) => g.marks == null).firstOrNull;
+          if (old == null) break;
+          store.marked(old, _marks(old, old.notes, old.positions));
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          continue;
+        }
         final (notes, puzzles) = await _look(g);
         if (_gone) return;
-        store.lookedAt(g, notes, puzzles);
+        final at = g.positions;
+        store.lookedAt(g, notes, puzzles, _marks(g, notes, at));
         notifyListeners();
       }
     } catch (e) {
@@ -79,6 +88,12 @@ class LookThrough extends ChangeNotifier {
     running = false;
     if (!_gone) notifyListeners();
   }
+
+  static List<String> _marks(GameRecord g, List<MoveNote> notes, List<Pos> at) =>
+      [for (final n in notes) if (n.verdict.isBad) marksOf(at[n.ply], n, g.moves[n.ply])];
+
+  /// Something to do: games to look at, or to mark.
+  bool get waiting => store.brought.any((g) => !g.looked || g.marks == null);
 
   /// The chances of whoever is to move.
   Future<(double, Line?)> _chance(Pos p) async {

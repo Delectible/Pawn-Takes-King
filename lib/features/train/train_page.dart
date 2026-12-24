@@ -7,6 +7,7 @@ import '../../core/store.dart';
 import '../../main.dart';
 import '../../ui/look.dart';
 import '../../ui/paper.dart';
+import '../climb/climb_page.dart';
 import '../games/bring_page.dart';
 import 'exercise_page.dart';
 
@@ -26,6 +27,8 @@ class TrainPage extends StatelessWidget {
       return PageColumn(children: [
         Text('Train', style: t.headlineLarge),
         const SizedBox(height: 14),
+        const ClimbCard(),
+        const SizedBox(height: 22),
         March(march.rank, height: 118),
         const SizedBox(height: 10),
         Row(children: [
@@ -65,6 +68,11 @@ class TrainPage extends StatelessWidget {
         ]
         else
           for (final o in yours) ...[_OpeningRow(o), const SizedBox(height: 8)],
+        const SizedBox(height: 26),
+        Row(children: [
+          Expanded(child: Text('Endings to know', style: t.titleLarge)),
+          Btn('Play them out', () => Navigator.push(context, page(const EndingsPage([]))), quiet: true),
+        ]),
         const SizedBox(height: 26),
         Text('Mixed puzzles', style: t.titleLarge),
         const SizedBox(height: 4),

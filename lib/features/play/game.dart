@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import '../../core/book.dart';
+import '../../core/endings.dart';
 import '../../core/engine.dart';
 import '../../core/judge.dart';
 import '../../core/repertoire.dart';
@@ -33,7 +34,7 @@ const levels = [
 /// your moves.
 class Game extends ChangeNotifier {
   Game({
-    required this.engine, required this.store, required this.white, required this.level, this.book, this.practise, this.from,
+    required this.engine, required this.store, required this.white, required this.level, this.book, this.practise, this.from, this.ending,
     Random? random, this.botPause = const Duration(milliseconds: 450),
   }) : _r = random ?? Random() {
     line = [from == null ? Pos.start() : Pos(from!)];
@@ -47,6 +48,13 @@ class Game extends ChangeNotifier {
 
   /// Played on from this position, not from the usual start.
   final String? from;
+
+  /// Playing out an ending: no paths, best defence.
+  final Ending? ending;
+  Help get help => ending == null ? store.help : Help.off;
+
+  /// The paths were shown or a move taken back: it doesn't count then.
+  bool helped = false, passed = false;
 
   /// The computer steers for this opening while it can.
   final Opening? practise;
@@ -107,6 +115,7 @@ class Game extends ChangeNotifier {
       trapsShown = a;
       trapsSpotted = b;
     }
+    helped = j['h'] == true;
     if (j['y'] case [final int a, final int b]) {
       guesses = a;
       guessedRight = b;
@@ -130,6 +139,8 @@ class Game extends ChangeNotifier {
           'g': {for (final e in _asGood.entries) '${e.key}': e.value},
           if (takenBack.isNotEmpty) 't': [for (final p in takenBack) p.json],
           if (from != null) 'f': from,
+          if (ending != null) 'e': ending!.id,
+          if (helped) 'h': true,
           if (guesses > 0) 'y': [guesses, guessedRight],
           if (trapsShown > 0) 'x': [trapsShown, trapsSpotted],
         });
@@ -159,7 +170,7 @@ class Game extends ChangeNotifier {
       engineLost = false;
       _lines = found;
       final good = pickPaths(pos, found);
-      final trap = store.help == Help.trap && good.length > 1 ? await _findTrap(found) : null;
+      final trap = help == Help.trap && good.length > 1 ? await _findTrap(found) : null;
       if (turn != _turn || _gone) return;
       paths = trap == null ? good : ([...good.take(2), trap]..shuffle(_r));
     } catch (e) {
@@ -216,7 +227,7 @@ class Game extends ChangeNotifier {
   /// hear so. If not, the paths appear and you choose: keep it or take one.
   Future<void> tryMove(String uci) async {
     if (!yourTurn || !pos.isLegal(uci) || guess != null && !revealed) return;
-    if (store.help != Help.guess || revealed || engineLost) return play(uci);
+    if (help != Help.guess || revealed || engineLost) return play(uci);
     final turn = _turn;
     guess = uci;
     _tell();
@@ -264,7 +275,7 @@ class Game extends ChangeNotifier {
     if (!yourTurn || !pos.isLegal(uci)) return;
     final before = pos, ply = moves.length, turn = ++_turn;
     var lines = _lines;
-    final shown = store.showPaths ? paths : const <GamePath>[];
+    final shown = help != Help.off ? paths : const <GamePath>[];
     final searching = thinking || (threatAsked && !threatKnown);
     lastNote = null;
     found = said;
@@ -317,6 +328,10 @@ class Game extends ChangeNotifier {
     }
     if (turn != _turn || _gone) return;
     thinking = false;
+    // Held long enough: nobody has to shuffle for fifty moves.
+    if (!over && ending != null && !ending!.win && notes.length >= holdFor && (lastNote?.after ?? 0) >= 35) {
+      _end('drawn', 'You held it for $holdFor moves');
+    }
     if (over) {
       _record();
       _save();
@@ -349,7 +364,10 @@ class Game extends ChangeNotifier {
     _next();
   }
 
+  static const holdFor = 20;
+
   Future<String?> _choose() async {
+    if (ending != null) return (await engine.analyse(pos.fen, ms: 500)).firstOrNull?.move;
     final steer = [
       for (final d in practise?.drills ?? const <Drill>[])
         if (d.moves.length > moves.length && listEquals(d.moves.take(moves.length).toList(), moves)) d.moves[moves.length],
@@ -386,6 +404,7 @@ class Game extends ChangeNotifier {
     for (final p in [for (final n in notes) if (n.ply >= moves.length - (pos.whiteToMove == white ? 2 : 1)) ?_puzzle(n)]) {
       if (!takenBack.any((x) => x.fen == p.fen && x.played == p.played)) takenBack.add(p);
     }
+    helped = true;
     lastTrap = null;
     found = null;
     do {
@@ -436,8 +455,15 @@ class Game extends ChangeNotifier {
   int newPuzzles = 0;
 
   void _record() {
-    if (_recorded || moves.length < 2) return;
+    if (_recorded || (moves.length < 2 && ending == null)) return;
     _recorded = true;
+    if (ending case final e?) {
+      passed = result == (e.win ? 'won' : 'drawn');
+      if (passed && !helped) store.endingDone(e.id);
+      return;
+    }
+    // Long enough to mean something, and played as it stood.
+    if (from == null && notes.length >= 12 && takenBack.isEmpty && !helped && !notes.any((n) => n.verdict == Verdict.blunder)) store.stepDone('clean');
     final id = '${store.now().millisecondsSinceEpoch}';
     final found = puzzlesFrom(id);
     newPuzzles = found.length;

@@ -2,12 +2,15 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import '../../core/climb.dart';
+import '../../core/endings.dart';
 import '../../core/repertoire.dart';
 import '../../core/store.dart';
 import '../../main.dart';
 import '../../ui/look.dart';
 import '../../ui/paper.dart';
 import '../../ui/scene.dart';
+import '../climb/climb_page.dart';
 import '../games/bring_page.dart';
 import '../train/exercise_page.dart';
 import '../train/train_page.dart';
@@ -66,7 +69,7 @@ class _SetupPageState extends State<SetupPage> {
 
   void _start() => _go(PlayPage(white: _next.white, level: s.level, practise: _next.practise));
 
-  void _resume(Json c) => _go(PlayPage(white: c['w'] as bool, level: c['l'] as int, practise: openingById('${c['o']}'), resume: c, from: c['f'] as String?));
+  void _resume(Json c) => _go(PlayPage(white: c['w'] as bool, level: c['l'] as int, practise: openingById('${c['o']}'), resume: c, from: c['f'] as String?, ending: endingById(c['e'] as String?)));
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -113,8 +116,9 @@ class _SetupPageState extends State<SetupPage> {
           Expanded(
             child: due > 0
                 ? Btn('$due ${due == 1 ? 'puzzle' : 'puzzles'} due', () => _train(), quiet: true)
-                : Btn('Train', widget.onTrain, quiet: true),
+                : s.stage >= 0 && running == null ? _climb() : Btn('Train', widget.onTrain, quiet: true),
           ),
+          if (due > 0 && s.stage >= 0 && running == null) ...[const SizedBox(width: 8), Expanded(child: _climb())],
         ]),
       ]);
       final march = marchOf(s.solved), left = march.rank == 8 ? 6 : 8 - march.rank;
@@ -153,6 +157,8 @@ class _SetupPageState extends State<SetupPage> {
       ]);
     },
   );
+
+  Widget _climb() => Btn(stages[s.stage].last ? 'Your climb' : 'Climb to ${stages[s.stage].to}', () => Navigator.push(context, page<void>(const ClimbPage())), quiet: true);
 
   void _train() => Navigator.push(context, page<void>(ExercisePage.mine(s.due.take(10).toList())));
 }

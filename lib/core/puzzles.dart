@@ -29,14 +29,14 @@ class Pack {
   static Future<Pack> load() async => _it ??= Pack.parse(await rootBundle.loadString('assets/data/puzzles.txt'));
 
   /// [count] puzzles near your level, not seen lately, climbing gently.
-  List<PackPuzzle> pick(Store s, {Opening? opening, Phase? phase, int count = 8}) {
+  List<PackPuzzle> pick(Store s, {Opening? opening, Phase? phase, List<String>? themes, int count = 8}) {
     List<PackPuzzle> near(Iterable<PackPuzzle> from) {
       final list = from.where((p) => !s.seen.contains(p.id)).toList()
         ..sort((a, b) => (a.rating - s.rating).abs().compareTo((b.rating - s.rating).abs()));
       return list.take(count * 3).toList()..shuffle();
     }
 
-    final pool = all.where((p) => phase == null || p.phase == phase);
+    final pool = all.where((p) => (phase == null || p.phase == phase) && (themes == null || themes.contains(p.theme) || themes.contains(p.end)));
     if (opening != null) {
       final own = near(pool.where((p) => p.openings.contains(opening.id))).take(count).toList();
       // Few endings carry an opening's name: fill up with the kinds its

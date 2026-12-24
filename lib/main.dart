@@ -58,7 +58,7 @@ class _HomeState extends State<Home> {
   void initState() {
     super.initState();
     // Games brought in and not looked at yet: go on, once the app is up.
-    if ((LookThrough.it?.left ?? 0) > 0) Timer(const Duration(seconds: 3), () => LookThrough.it?.run().ignore());
+    if (LookThrough.it?.waiting ?? false) Timer(const Duration(seconds: 3), () => LookThrough.it?.run().ignore());
   }
 
   @override

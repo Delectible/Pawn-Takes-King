@@ -17,6 +17,17 @@ class PgnGame {
     return (v == 'standard' || v == 'from position') && (tags['FEN'] ?? Pos.start().fen) == Pos.start().fen && const {'1-0', '0-1', '1/2-1/2'}.contains(result);
   }
 
+  /// How fast it was, counted as Chess.com does: a game of 40 moves.
+  String? get pace {
+    if (tags['TimeClass'] case final t?) return t;
+    final c = RegExp(r'^(\d+)(?:\+(\d+))?$').firstMatch(tags['TimeControl'] ?? '');
+    if (c == null) return null;
+    final s = int.parse(c[1]!) + 40 * int.parse(c[2] ?? '0');
+    return s < 180 ? 'bullet' : s < 600 ? 'blitz' : 'rapid';
+  }
+
+  bool get onTime => RegExp('on time|time forfeit', caseSensitive: false).hasMatch(tags['Termination'] ?? '');
+
   DateTime? get at {
     final d = RegExp(r'^(\d{4})\.(\d\d)\.(\d\d)$').firstMatch(tags['UTCDate'] ?? tags['Date'] ?? '');
     if (d == null) return null;

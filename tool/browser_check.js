@@ -61,6 +61,7 @@ let failed = 0;
       const asked = [];
       await p.route('https://api.chess.com/**', r => {
         asked.push(r.request().url());
+        if (r.request().url().endsWith('/stats')) return r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { chess_rapid: { last: { rating: 1184, date: Math.floor(Date.now() / 1000) }, best: { rating: 1216 }, record: { win: 212, loss: 198, draw: 21 } }, tactics: { highest: { rating: 1650 } } } });
         const a = r.request().url().endsWith('/archives');
         const body = a ? { archives: ['https://api.chess.com/pub/player/tester/games/2026/12'] } : { games: theirs.map(pgn => ({ pgn, rules: 'chess', time_class: 'rapid' })) };
         return r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: body });
@@ -136,7 +137,7 @@ let failed = 0;
       const field = await p.evaluate(() => { const r = document.querySelector('input').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
       await p.mouse.click(...field); await p.waitForTimeout(400); await p.keyboard.type('tester'); await p.waitForTimeout(300);
       await press('Get my games', 1500); await shot('m-brought');
-      if (asked.length !== 2) throw Error(`${name}: asked ${asked}`);
+      if (asked.length !== 3) throw Error(`${name}: asked ${asked}`);
       await until(async () => (await saved('brought'))?.every(g => g.k !== false), 'the engine went over them', 60000);
       if (!(await saved('mine')).some(x => x.id.startsWith('b') && x.a[0] === 'h5f7')) throw Error(`${name}: the missed mate is no puzzle`);
       await press('Done'); await shot('n-games');
@@ -145,6 +146,27 @@ let failed = 0;
       const f = await saved('current');
       if (!f.f || f.m) throw Error(`${name}: played on from ${JSON.stringify(f)}`);
       await back(); await back();
+      // The climb, with half a year behind it.
+      await p.evaluate(() => {
+        const key = k => 'flutter.' + k, get = k => JSON.parse(JSON.parse(localStorage.getItem(key(k)))), y = get('you'), b = get('brought'), day = 864e5, now = Date.now();
+        let r = 1010;
+        y.elo = { 'Chess.com/rapid': [...Array(60)].map((_, i) => [now - (180 - i * 3) * day, r += Math.round(Math.sin(i * 1.7) * 16 + 3)]), 'Chess.com/blitz': [[now - 9 * day, 905], [now - 2 * day, 931]] };
+        y.elo['Chess.com/rapid'].push([now, 1184]);
+        y.site.at = 0;
+        y.plan = { '1000/pins': 5, '1000/mine': 10, 'end/pawn': 1 }; y.stage = 3;
+        const put = (k, v) => localStorage.setItem(key(k), JSON.stringify(JSON.stringify(v)));
+        put('you', y); localStorage.removeItem(key('current'));
+        put('brought', [...b, ...[...Array(12)].map((_, i) => ({ ...b[0], id: 'bx' + i, k: true, g: i % 2 ? ['mh', 'ec'] : ['mh', 'ox'] }))]);
+      });
+      await p.reload(); await ready(); await shot('q-home-climb');
+      await press('Climb to 1200', 1500); await shot('r-climb');
+      if (asked.length !== 6) throw Error(`${name}: the climb asked ${asked.slice(3)}`);
+      for (const n of ['s', 't', 'u']) { await p.mouse.move(w * .7, h * .7); await p.mouse.wheel(0, h * .75); await p.waitForTimeout(500); await shot(n + '-climb'); }
+      await p.mouse.wheel(0, -9999); await p.waitForTimeout(400);
+      await press('Endings to know', 1200); await shot('v-endings');
+      await press('King and pawn: hold', 3500); await shot('w-ending');
+      const g = await saved('current');
+      if (g?.e !== 'hold' || !g.m) throw Error(`${name}: ending ${JSON.stringify(g)}`);
       // A real threat, then a real trap (Blackburne: Nxe5 looks free).
       for (const [help, m, n] of [['off', 'e2e4 e7e5 a2a3 f8c5 h2h3 d8h4', 'j-mate-threat'], ['trap', 'e2e4 e7e5 g1f3 b8c6 f1c4 c6d4', 'k-real-trap']]) {
         await p.evaluate(([help, m]) => {

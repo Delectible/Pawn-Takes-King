@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'climb.dart';
 import 'judge.dart';
 import 'repertoire.dart';
 import 'rules.dart';
@@ -46,7 +47,7 @@ class GameRecord {
   GameRecord({
     required this.id, required this.at, required this.white, required this.level, required this.moves,
     required this.result, required this.opening, required this.notes,
-    this.start, this.from = '', this.theirs, this.looked = true,
+    this.start, this.from = '', this.theirs, this.looked = true, this.yours, this.pace, this.onTime = false, this.marks,
   });
   GameRecord.of(Json j)
     : id = j['id'] as String,
@@ -60,7 +61,11 @@ class GameRecord {
       start = j['f'] as String?,
       from = j['s'] as String? ?? '',
       theirs = j['e'] as int?,
-      looked = j['k'] as bool? ?? true;
+      looked = j['k'] as bool? ?? true,
+      yours = j['y'] as int?,
+      pace = j['p'] as String?,
+      onTime = j['z'] as bool? ?? false,
+      marks = (j['g'] as List<dynamic>?)?.cast<String>();
   final String id;
   final DateTime at;
   final bool white;
@@ -84,6 +89,15 @@ class GameRecord {
   /// Games brought in wait for the engine to go over them.
   bool looked;
 
+  /// Your own rating then, how fast it was ('rapid', 'blitz'), and whether
+  /// the clock decided it. Unknown for games brought in before 0.4.0.
+  int? yours;
+  String? pace;
+  bool onTime;
+
+  /// What can be told about each mistake: `marksOf` in climb.dart.
+  List<String>? marks;
+
   /// Every position, the first one included.
   List<Pos> get positions {
     final out = [start == null ? Pos.start() : Pos(start!)];
@@ -98,6 +112,10 @@ class GameRecord {
     if (from.isNotEmpty) 's': from,
     if (theirs != null) 'e': theirs,
     if (!looked) 'k': false,
+    if (yours != null) 'y': yours,
+    if (pace != null) 'p': pace,
+    if (onTime) 'z': true,
+    if (marks != null) 'g': marks,
     'id': id, 'at': at.millisecondsSinceEpoch, 'w': white, 'l': level, 'm': moves.join(' '), 'r': result,
     'o': opening, 'n': [for (final n in notes) n.json],
   };
@@ -192,6 +210,21 @@ class Store extends ChangeNotifier {
 
   /// Your name on the site your games come from: asked once.
   String name = '';
+
+  /// Your rating over time, one a day: 'Chess.com/rapid' to (moment, rating).
+  Map<String, List<(int, int)>> elo = {};
+
+  /// What the site says of you: 'at' when asked, 'best' and 'record' by pace.
+  Json site = {};
+
+  /// The pace you climb in, when chosen; your strength, when only told.
+  String pace = '';
+  int told = 0;
+
+  /// The plan: '600/fork' to puzzles solved, 'end/rook' to times won. [stage]
+  /// is where you stand in `stages`, -1 when unknown.
+  Map<String, int> plan = {};
+  int stage = -1, stageSince = 0;
   Json? current;
 
   void _load() {
@@ -225,12 +258,24 @@ class Store extends ChangeNotifier {
       help = Help.values.asNameMap()[y['help']] ?? ((y['paths'] as bool) ? Help.paths : Help.off);
       level = y['level'] as int;
       name = y['name'] as String? ?? '';
+      elo = _eloOf(y['elo']);
+      site = y['site'] as Json? ?? {};
+      pace = y['pace'] as String? ?? '';
+      told = y['told'] as int? ?? 0;
+      plan = Map<String, int>.from(y['plan'] as Json? ?? const <String, dynamic>{});
+      stage = (y['stage'] as int? ?? -1).clamp(-1, stages.length - 1);
+      stageSince = y['since'] as int? ?? 0;
     });
     if (_p.getString('you') == null) {
       if (games.isNotEmpty || current != null) help = Help.paths;
       _put('you', _you);
     }
   }
+
+  static Map<String, List<(int, int)>> _eloOf(dynamic j) => {
+    for (final e in (j as Json? ?? const <String, dynamic>{}).entries)
+      e.key: [for (final p in e.value as List<dynamic>) ((p as List<dynamic>)[0] as int, p[1] as int)],
+  };
 
   void _put(String k, Object? v) => _p.setString(k, jsonEncode(v));
 
@@ -243,6 +288,13 @@ class Store extends ChangeNotifier {
     'picked': picked.toList(), 'box': drillBox, 'due': drillDue, 'rating': rating, 'solved': solved,
     'tried': tried, 'seen': seen, 'paths': showPaths, 'help': help.name, 'level': level,
     if (name.isNotEmpty) 'name': name,
+    if (elo.isNotEmpty) 'elo': {for (final e in elo.entries) e.key: [for (final p in e.value) [p.$1, p.$2]]},
+    if (site.isNotEmpty) 'site': site,
+    if (pace.isNotEmpty) 'pace': pace,
+    if (told > 0) 'told': told,
+    if (plan.isNotEmpty) 'plan': plan,
+    if (stage >= 0) 'stage': stage,
+    if (stageSince > 0) 'since': stageSince,
   };
 
   /// Everything in one file, to keep or take to another device.
@@ -263,6 +315,8 @@ class Store extends ChangeNotifier {
     final Map<String, int> box, due;
     final List<String> saw;
     final int r, s, t;
+    final Map<String, List<(int, int)>> ratings;
+    final Map<String, int> steps;
     try {
       final j = jsonDecode(file) as Json;
       if (j['app'] != 'pawn-takes-king') throw const FormatException();
@@ -284,6 +338,8 @@ class Store extends ChangeNotifier {
       box = Map<String, int>.from(y['box'] as Json);
       due = Map<String, int>.from(y['due'] as Json);
       saw = List<String>.from(y['seen'] as List<dynamic>);
+      ratings = _eloOf(y['elo']);
+      steps = Map<String, int>.from(y['plan'] as Json? ?? const <String, dynamic>{});
       (r, s, t) = (y['rating'] as int, y['solved'] as int, y['tried'] as int);
     } catch (_) {
       throw const FormatException('Not a file from Pawn Takes King');
@@ -315,6 +371,17 @@ class Store extends ChangeNotifier {
       tried = t;
     }
     seen = {...seen, ...saw}.take(1500).toList();
+    for (final e in ratings.entries) {
+      for (final (at, r) in e.value) {
+        _rate(e.key, at, r);
+      }
+    }
+    for (final e in steps.entries) {
+      plan[e.key] = max(plan[e.key] ?? 0, e.value);
+    }
+    if (name.isEmpty) name = y['name'] as String? ?? '';
+    if (told == 0) told = y['told'] as int? ?? 0;
+    _restage();
     _put('games', [for (final g in games) g.json]);
     _put('mine', [for (final p in mine) p.json]);
     saveYou();
@@ -330,33 +397,145 @@ class Store extends ChangeNotifier {
   /// many were new.
   int bring(List<GameRecord> g) {
     final n = _join(g);
-    notifyListeners();
+    saveYou();
     return n;
   }
 
   int _join(List<GameRecord> g) {
     final have = {for (final x in brought) x.id: x};
+    for (final x in g) {
+      if ((x.yours, x.pace) case (final int r, final String p)) _rate('${x.from}/$p', x.at.millisecondsSinceEpoch, r);
+    }
+    _restage();
     final fresh = <String, GameRecord>{for (final x in g) if (!have.containsKey(x.id)) x.id: x};
     for (final x in g) {
+      final h = have[x.id];
+      if (h == null) continue;
       // Looked through on the other device: no need to do it again.
-      if (have[x.id] case final h? when x.looked && !h.looked) {
+      if (x.looked && !h.looked) {
         h
           ..notes = x.notes
+          ..marks = x.marks
           ..looked = true;
       }
+      h
+        ..yours ??= x.yours
+        ..pace ??= x.pace
+        ..onTime = h.onTime || x.onTime;
     }
     brought = ([...brought, ...fresh.values]..sort((a, b) => b.at.compareTo(a.at))).take(300).toList();
     _saveBrought();
     return brought.where((x) => fresh.containsKey(x.id)).length;
   }
 
+  static const _day = 24 * 3600 * 1000;
+
+  /// Keeps the last rating of each day.
+  void _rate(String key, int at, int r) {
+    final l = elo[key] ??= [];
+    final i = l.indexWhere((p) => p.$1 ~/ _day == at ~/ _day);
+    if (i >= 0) {
+      if (l[i].$1 > at) return;
+      l.removeAt(i);
+    }
+    l.add((at, r));
+    l.sort((a, b) => a.$1.compareTo(b.$1));
+    if (l.length > 500) l.removeAt(0);
+  }
+
+  /// The site's own word: rating now, best, and the count of games.
+  void saveSite(Json stats) {
+    final best = <String, dynamic>{}, record = <String, dynamic>{};
+    for (final p in const ['rapid', 'blitz']) {
+      if (stats['chess_$p'] case final Json k) {
+        if (k['last'] case {'rating': final num r}) {
+          final d = (k['last'] as Json)['date'];
+          _rate('Chess.com/$p', d is num ? d.toInt() * 1000 : now().millisecondsSinceEpoch, r.toInt());
+        }
+        if (k['best'] case {'rating': final num r}) best[p] = r.toInt();
+        if (k['record'] case {'win': final num w, 'loss': final num l, 'draw': final num d}) record[p] = [w.toInt(), l.toInt(), d.toInt()];
+      }
+    }
+    site = {
+      'at': now().millisecondsSinceEpoch, 'best': best, 'record': record,
+      if (stats['tactics'] case {'highest': {'rating': final num r}}) 'puzzles': r.toInt(),
+    };
+    _restage();
+    saveYou();
+  }
+
+  /// The paces there's a rating for, the one you play most first. A site's
+  /// ratings and a file's aren't mixed: sites count differently.
+  List<String> get paces {
+    final src = elo.keys.any((k) => k.startsWith('Chess.com/')) ? 'Chess.com/' : 'file/';
+    int n(String k) => brought.where((g) => '$src${g.pace}' == k).length;
+    return elo.keys.where((k) => k.startsWith(src)).toList()..sort((a, b) => n(b).compareTo(n(a)));
+  }
+
+  /// The one you climb in.
+  String? get climbing => paces.contains(pace) ? pace : paces.firstOrNull;
+  List<(int, int)> get ratings => elo[climbing] ?? const [];
+  int? get strength => ratings.lastOrNull?.$2 ?? (told > 0 ? told : null);
+
+  /// Moves you up as soon as you reach a range, and down only when you're 50
+  /// under it: a rating always swings a little.
+  void _restage() {
+    final r = strength;
+    if (r == null) return;
+    // No puzzle tried yet: start near your strength, not at 900.
+    if (tried == 0) rating = r.clamp(600, 1900);
+    final to = stageAt(r);
+    if (to == stage || (stage > to && r > stages[stage].from - 50)) return;
+    if (stage >= 0 && to > stage) stageSince = now().millisecondsSinceEpoch;
+    stage = to;
+  }
+
+  void climbIn(String p) {
+    pace = p;
+    stage = -1;
+    _restage();
+    saveYou();
+  }
+
+  void tell(int r) {
+    told = r;
+    stage = -1;
+    _restage();
+    saveYou();
+  }
+
+  /// One more done in the plan of the range you're in.
+  void stepDone(String id) {
+    if (stage < 0) return;
+    final k = '${stages[stage].from}/$id';
+    plan[k] = (plan[k] ?? 0) + 1;
+    saveYou();
+  }
+
+  void endingDone(String id) {
+    plan['end/$id'] = (plan['end/$id'] ?? 0) + 1;
+    saveYou();
+  }
+
+  /// Another round: the counted steps start over, endings and lines stay.
+  void newRound(int from) {
+    plan.removeWhere((k, _) => k.startsWith('$from/'));
+    saveYou();
+  }
+
+  void marked(GameRecord g, List<String> marks) {
+    g.marks = marks;
+    _saveBrought();
+  }
+
   void _saveBrought() => _put('brought', [for (final g in brought) g.json]);
 
   /// The engine went over a game that was brought in. Ten of its puzzles come
   /// up a day, so a hundred games don't land on you at once.
-  void lookedAt(GameRecord g, List<MoveNote> notes, List<MyPuzzle> puzzles) {
+  void lookedAt(GameRecord g, List<MoveNote> notes, List<MyPuzzle> puzzles, [List<String>? marks]) {
     g
       ..notes = notes
+      ..marks = marks
       ..looked = true;
     final fresh = mine.where((p) => _isBrought(p) && p.box == 0).length;
     mine = _room([

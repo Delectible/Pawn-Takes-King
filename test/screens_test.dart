@@ -8,6 +8,8 @@ import 'package:pawn_takes_king/core/puzzles.dart';
 import 'package:pawn_takes_king/core/repertoire.dart';
 import 'package:pawn_takes_king/core/rules.dart';
 import 'package:pawn_takes_king/core/store.dart';
+import 'package:pawn_takes_king/features/climb/climb_page.dart';
+import 'package:pawn_takes_king/features/climb/rating_chart.dart';
 import 'package:pawn_takes_king/features/games/look_through.dart';
 import 'package:pawn_takes_king/features/play/why_page.dart';
 import 'package:pawn_takes_king/features/train/exercise_page.dart';
@@ -199,6 +201,52 @@ void main() {
       expect(Store.it.current!['f'], contains('4P3'));
       expect(Store.it.current!['m'], isNotEmpty);
       expect(find.widgetWithText(Btn, 'Show me the paths'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('the climb and an ending fit: ${e.key}', (t) async {
+      await open(t, e.value);
+      final s = Store.it, nav = t.state<NavigatorState>(find.byType(Navigator).first), now = DateTime.now();
+      Future<void> show(Widget w) async {
+        nav.push(app.page<void>(w)).ignore();
+        await t.pump();
+        await t.pump(const Duration(seconds: 1));
+      }
+
+      await show(const ClimbPage());
+      expect(find.text('Connect Chess.com'), findsOneWidget);
+      nav.pop();
+      await t.pump(const Duration(seconds: 1));
+      for (final (i, r) in [1190, 1150, 1203, 1240, 1236].indexed) {
+        s.saveSite({
+          'chess_rapid': {'last': {'rating': r, 'date': now.subtract(Duration(days: 40 - i * 10)).millisecondsSinceEpoch ~/ 1000}, 'best': {'rating': 1304}, 'record': {'win': 1040, 'loss': 1035, 'draw': 105}},
+          'chess_blitz': {'last': {'rating': 900, 'date': 1}},
+          'tactics': {'highest': {'rating': 2100}},
+        });
+      }
+      s
+        ..bring([for (var i = 0; i < 12; i++) GameRecord(id: 'b$i', at: now, white: false, level: 0, moves: [], result: 'lost', opening: 'Sicilian Defense', notes: [], from: 'file', marks: ['oh', 'ex'], onTime: true)])
+        ..climbIn('Chess.com/rapid');
+      await show(const ClimbPage());
+      expect(find.text('1236'), findsOneWidget);
+      expect(find.text('You reached 1200! 164 points to 1400.'), findsOneWidget);
+      await t.scrollUntilVisible(find.byType(RatingChart), 100, scrollable: find.byType(Scrollable).last);
+      await t.tapAt(t.getCenter(find.byType(RatingChart)));
+      await t.pump();
+      for (var i = 0; i < 14; i++) {
+        await t.drag(find.byType(Scrollable).last, const Offset(0, -250));
+        await t.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.text('1200 to 1400, you'), findsOneWidget);
+      nav.pop();
+      await t.pump(const Duration(seconds: 1));
+      await show(const EndingsPage(['hold', 'outside']));
+      await t.tap(find.text('King and pawn: hold'));
+      for (var i = 0; i < 6; i++) {
+        await t.pump(const Duration(milliseconds: 300));
+      }
+      expect(find.widgetWithText(Btn, 'Paths'), findsNothing);
       await t.pumpWidget(const SizedBox());
       await t.pump(const Duration(seconds: 5));
     });

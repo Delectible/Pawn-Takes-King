@@ -3,7 +3,7 @@ description: >-
   A chess trainer: play the computer with two or three good paths shown,
   then train on puzzles from your own games and openings.
 publish_to: none
-version: 0.3.0+4
+version: 0.4.0+5
 
 environment:
   sdk: ^3.12.0

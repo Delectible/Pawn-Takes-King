@@ -16,18 +16,18 @@ import '../play/why_page.dart';
 /// One thing to solve or play through: a puzzle from your game, one from the
 /// pack, or an opening line.
 class Exercise {
-  Exercise.mine(MyPuzzle p)
+  Exercise.mine(MyPuzzle p, {this.step})
     : mine = p, pack = null, drillKey = null,
       fen = p.fen, moves = [p.accept.first], accept = p.accept, youStart = true,
       title = 'From your game',
       after = 'In the game you played ${Pos(p.fen).san(p.played)}.';
-  Exercise.pack(PackPuzzle p)
+  Exercise.pack(PackPuzzle p, {this.step})
     : pack = p, mine = null, drillKey = null,
       fen = p.fen, moves = p.moves, accept = const [], youStart = false,
       title = p.phase.label,
       after = '${themeWords(p.theme)}.';
   Exercise.drill(Opening o, Drill d)
-    : drillKey = '${o.id}/${d.name}', mine = null, pack = null,
+    : step = null, drillKey = '${o.id}/${d.name}', mine = null, pack = null,
       fen = Pos.start().fen, moves = d.moves, accept = const [], youStart = o.white,
       title = '${o.name}: ${d.name}',
       after = d.idea;
@@ -35,6 +35,8 @@ class Exercise {
   /// Rank of the pawn this one moves: your puzzles, or the opening's lines.
   int rank(Store s) => drillKey == null ? marchOf(s.solved).rank : s.rankOfOpening(openingById(drillKey!.split('/').first)!);
 
+  /// The step of the plan it counts for.
+  final String? step;
   final MyPuzzle? mine;
   final PackPuzzle? pack;
   final String? drillKey;
@@ -47,6 +49,7 @@ class Exercise {
     if (mine case final p?) s.answered(p, right);
     if (pack case final p?) s.answeredPack(p.id, p.rating, right);
     if (drillKey case final k?) s.drilled(k, right);
+    if (step case final x? when right) s.stepDone(x);
   }
 }
 
@@ -249,7 +252,7 @@ class _ExercisePageState extends State<ExercisePage> {
         style: context.type.bodyLarge,
       ),
       const SizedBox(height: 20),
-      Btn('Back to training', () => Navigator.pop(context), wide: true),
+      Btn(widget.items.any((x) => x.step != null) ? 'Back to your climb' : 'Back to training', () => Navigator.pop(context), wide: true),
     ]),
   );
 }

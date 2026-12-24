@@ -9,6 +9,8 @@ import '../../core/repertoire.dart';
 import '../../core/store.dart';
 import '../../ui/look.dart';
 import '../../ui/paper.dart';
+import '../../main.dart';
+import '../climb/climb_page.dart';
 import 'look_through.dart';
 
 /// Your games from elsewhere: by username, from a file, or pasted.
@@ -57,14 +59,12 @@ class _BringPageState extends State<BringPage> {
       _said = 'Asking Chess.com…';
     });
     try {
-      final g = await fromChessCom(name, getText, onCount: (n) => _say('$n games so far…'));
-      if (g.isEmpty) {
+      final r = await sync(Store.it, name, getText, book: await _book(), say: _say);
+      LookThrough.it?.run().ignore();
+      if (r.found == 0 && Store.it.brought.isEmpty) {
         _say('No rapid or blitz games there in the last two years.');
       } else {
-        Store.it
-          ..name = name
-          ..saveYou();
-        await _add(g, name, 'Chess.com');
+        _told(r.added, r.left);
       }
     } on NetFail catch (e) {
       _say(switch (e.status) {
@@ -106,12 +106,7 @@ class _BringPageState extends State<BringPage> {
 
   Future<void> _add(List<PgnGame> g, String me, String from) async {
     setState(() => _busy = true);
-    Book? book;
-    try {
-      book = await Book.load();
-    } catch (e) {
-      debugPrint('book: $e');
-    }
+    final book = await _book();
     final out = <GameRecord>[];
     for (final (i, x) in g.indexed) {
       if (!mounted) return;
@@ -124,13 +119,31 @@ class _BringPageState extends State<BringPage> {
     final n = Store.it.bring(out), left = g.length - out.length;
     LookThrough.it?.run().ignore();
     if (!mounted) return;
+    if (out.isEmpty) {
+      setState(() => _busy = false);
+      return _say('None of these can be used: another variant, unfinished, or very short.');
+    }
+    _told(n, left);
+  }
+
+  Future<Book?> _book() async {
+    try {
+      return await Book.load();
+    } catch (e) {
+      debugPrint('book: $e');
+      return null;
+    }
+  }
+
+  void _told(int n, int left) {
+    if (!mounted) return;
     setState(() {
       _busy = false;
       _players = [];
       _read = [];
-      _done = out.isNotEmpty;
+      _done = true;
       _said = [
-        if (n > 0) 'Added $n ${n == 1 ? 'game' : 'games'}. The engine goes through them while you do other things.' else if (out.isNotEmpty) 'You already had these games.',
+        if (n > 0) 'Added $n ${n == 1 ? 'game' : 'games'}. The engine goes through them while you do other things.' else 'No new games since last time.',
         if (left > 0) '$left left out: another variant, unfinished, very short or not yours.',
       ].join(' ');
     });
@@ -172,7 +185,11 @@ class _BringPageState extends State<BringPage> {
                 const SizedBox(height: 12),
                 const LookStatus(stay: true),
                 const SizedBox(height: 12),
-                Btn('Done', () => Navigator.pop(context), color: Look.red),
+                if (Store.it.ratings.isNotEmpty) ...[
+                  Btn('See your climb, now ${Store.it.ratings.last.$2}', () => Navigator.pushReplacement(context, page<void>(const ClimbPage())), color: Look.red),
+                  const SizedBox(height: 8),
+                ],
+                Btn('Done', () => Navigator.pop(context), quiet: Store.it.ratings.isNotEmpty, color: Look.red),
               ],
             ]),
           ),

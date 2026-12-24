@@ -14,6 +14,7 @@
 | `lib/features/play` | Home, setting up and playing (`Game` holds the logic, no widgets); `WhyPage`. |
 | `lib/features/train` | Train tab, an opening's page, solving (`ExercisePage`). |
 | `lib/features/games` | Past games, looking back at one, bringing them in (`BringPage`) and going over them (`LookThrough`). |
+| `lib/core/climb.dart`, `endings.dart`, `lib/features/climb` | Your rating, the ranges and their plans, what your games show, endings to play out. |
 | `lib/ui` | `look` colours, type, button; `paper` pieces, the pawn, the march, cut corners, the wipe; `scene` home's picture; `board`; `art` is generated. |
 | `tool/art.js` | Every drawing. After a change: `node tool/make_art.js`. |
 
@@ -88,8 +89,8 @@ those under ten half moves, and any with a move that can't be played. The other
 player's name isn't kept, only the rating. A game's id comes from its time and
 moves, so bringing it in twice adds nothing.
 Chess.com: public pages, one month after another, never several at once.
-Tested with made-up answers only: the real site refused this cloud session
-(403), so **the first real try is in someone's browser**. Lichess goes by file.
+The real site refuses this cloud session (403), so tests use made-up answers;
+Luca's real import worked in the browser (2026-12-24). Lichess goes by file.
 `LookThrough` goes over them, newest first: depth 12 on every position, then a
 slower look only at what seems a mistake. `PlayPage` holds it while a game is
 open (one engine, and stopping a search must only stop your own); a search cut
@@ -98,6 +99,24 @@ Measured 2026-12-24 in Node: 6 seconds a game, so 100 in about 10 minutes; a
 phone is slower, how much isn't known. All 12 puzzles tried held up in a look
 of 1.8 seconds. Ten of these puzzles come up a day.
 With many games in, an opening shows under Yours from one game in 25.
+
+## Your climb
+`sync` (`bring.dart`) fetches new games, then `/stats`. Games from before 0.4.0
+don't know your rating: then all are asked for once more. The fields of `/stats`
+are read from memory of the public docs and from forum examples, each one
+optional: **not yet seen with a real account**. If it fails, the games' own
+ratings draw the line. The page asks by itself when 3 hours have passed.
+- One rating a day is kept (`Store.elo`), 500 at most. Ratings from a file are
+  never mixed with Chess.com's.
+- You move up on reaching a range, and down only 50 under it.
+- **Which skill matters in which range is a rule of thumb**, not measured, and
+  the app promises no speed. What your own games show goes first (`nextStep`),
+  from 10 games looked through.
+- `marksOf` says only what the board shows: phase, a mate missed, a piece left
+  to be taken or not taken (net of the recapture).
+- Endings: no paths, half a second a move at full strength. Asking for paths or
+  taking back means it doesn't count. A draw counts after 20 moves held.
+  A new one must pass `flutter test tool/check_endings_test.dart`.
 
 ## The computer
 Beginner, Casual and Improver look at twelve moves shallowly and pick by

@@ -3,6 +3,21 @@
 Every request, numbered. `[ ]` planned, `[~]` in progress, `[x]` done
 (→ version, date), `[-]` dropped.
 
+## 0.4.0 (requested 2026-12-24: "grab ELO and other info from the chess.com account… make a elo tracker… make a curriculum that's focused on their elo range", not live yet)
+
+- [x] **5.1 Your climb:** your Chess.com rating over time, rapid or blitz, with
+  the next range as the line to reach, your best and your record. Asks again
+  by itself, and fetches only new games. → 0.4.0 · 2026-12-24
+- [x] **5.2 A plan for your range**, nine ranges from under 600 to 2000 and up:
+  puzzles by kind, your own mistakes, openings, endings, clean games.
+  → 0.4.0 · 2026-12-24
+- [x] **5.3 What your games show:** pieces left to be taken, mates and pieces
+  missed, losses on time, your hardest opening. It picks the next step and
+  says why. → 0.4.0 · 2026-12-24
+- [x] **5.4 Ten endings to play out** against best defence. → 0.4.0 · 2026-12-24
+- [x] **5.5 Without Chess.com**, say how strong you are and get the same plan.
+  → 0.4.0 · 2026-12-24
+
 ## 0.3.0 (requested 2026-12-24 with "go with the planner", live 2026-12-24)
 
 - [x] **4.1 Bring in the games you've already played**, from a file any chess

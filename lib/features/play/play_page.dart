@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/book.dart';
+import '../../core/endings.dart';
 import '../../core/judge.dart';
 import '../../core/repertoire.dart';
 import '../../core/store.dart';
@@ -18,11 +19,13 @@ import 'help_picker.dart';
 import 'why_page.dart';
 
 class PlayPage extends StatefulWidget {
-  const PlayPage({super.key, required this.white, required this.level, this.practise, this.resume, this.from});
+  const PlayPage({super.key, required this.white, required this.level, this.practise, this.resume, this.from, this.ending});
   final bool white;
   final int level;
   final Opening? practise;
   final Json? resume;
+
+  final Ending? ending;
 
   /// Play on from this position.
   final String? from;
@@ -57,7 +60,7 @@ class _PlayPageState extends State<PlayPage> {
       debugPrint('book: $e');
     }
     if (!mounted) return;
-    final g = Game(engine: engine, store: store, white: widget.white, level: widget.level, book: book, practise: widget.practise, from: widget.from);
+    final g = Game(engine: engine, store: store, white: widget.white, level: widget.level, book: book, practise: widget.practise, from: widget.from, ending: widget.ending);
     setState(() => _game = g..addListener(_changed));
     resume == null ? g.start() : g.resume(resume);
   }
@@ -142,8 +145,8 @@ class _PlayPageState extends State<PlayPage> {
   Widget build(BuildContext context) {
     final g = _game;
     if (g == null) return const Scaffold(body: SizedBox());
-    final guessing = store.help == Help.guess && g.yourTurn && !g.revealed && !g.engineLost;
-    final show = store.help == Help.guess ? g.revealed : store.showPaths || _peek;
+    final guessing = g.help == Help.guess && g.yourTurn && !g.revealed && !g.engineLost;
+    final show = g.help == Help.guess ? g.revealed : g.help != Help.off || _peek;
     final paths = show && g.yourTurn ? g.paths : const <GamePath>[];
     final open = _open != null && _open! < paths.length ? _open : null;
 
@@ -183,8 +186,8 @@ class _PlayPageState extends State<PlayPage> {
         toolbarHeight: 48,
         titleSpacing: 0,
         title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(shown(g.opening ?? (g.from == null ? 'New game' : 'Played on')), style: context.type.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
-          Text('Against ${levels[g.level].name}', style: context.type.bodySmall),
+          Text(shown(g.opening ?? (g.ending?.name ?? (g.from == null ? 'New game' : 'Played on'))), style: context.type.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
+          Text(g.ending?.goal ?? 'Against ${levels[g.level].name}', style: context.type.bodySmall),
         ]),
         actions: [
           IconButton(tooltip: 'Take back your last move', icon: const Icon(Icons.undo), onPressed: g.canTakeBack && (g.yourTurn || g.over) ? g.takeBack : null),
@@ -203,7 +206,10 @@ class _PlayPageState extends State<PlayPage> {
                 if (guessing) ...[
                   if (guess == null) Align(alignment: Alignment.centerLeft, child: Btn('Show me the paths', g.reveal, quiet: true)),
                 ] else if (!show)
-                  Align(alignment: Alignment.centerLeft, child: Btn('Show me the paths once', () => setState(() => _peek = true), quiet: true))
+                  Align(alignment: Alignment.centerLeft, child: Btn(g.ending == null ? 'Show me the paths once' : 'Show the paths (won’t count)', () => setState(() {
+                    _peek = true;
+                    g.helped = true;
+                  }), quiet: true))
                 else if (paths.isEmpty && !g.engineLost)
                   Text('Looking for good paths…', style: context.type.bodySmall)
                 else ...[
@@ -211,7 +217,7 @@ class _PlayPageState extends State<PlayPage> {
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Btn('Keep ${g.pos.san(guess)}', () => g.play(guess)),
                   ),
-                  if (store.help == Help.trap) Padding(
+                  if (g.help == Help.trap) Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Text(paths.any((p) => p.trap) ? 'One of these is a trap. Which?' : 'No trap this time.', style: context.type.titleLarge),
                   ),
@@ -233,8 +239,10 @@ class _PlayPageState extends State<PlayPage> {
               ? null
               : Row(children: [
                   Expanded(flex: 3, child: Btn('What do they want?', g.yourTurn && !g.threatAsked ? g.askThreat : null, quiet: true)),
-                  const SizedBox(width: 8),
-                  Expanded(flex: 2, child: Btn('Paths', _choosePaths, quiet: true)),
+                  if (g.ending == null) ...[
+                    const SizedBox(width: 8),
+                    Expanded(flex: 2, child: Btn('Paths', _choosePaths, quiet: true)),
+                  ],
                 ]),
         ),
       ),
@@ -284,7 +292,7 @@ class _PlayPageState extends State<PlayPage> {
         ),
       ]);
     }
-    final guessing = store.help == Help.guess && !g.revealed;
+    final guessing = g.help == Help.guess && !g.revealed;
     final n = g.lastNote, first = store.games.isEmpty && g.moves.length < 2 && g.from == null, trap = g.lastTrap;
     final mood = n == null
         ? g.thinking && !g.yourTurn ? Mood.thinking : Mood.calm
@@ -293,10 +301,10 @@ class _PlayPageState extends State<PlayPage> {
     var why = false;
     if (n == null) {
       words = Text(
-        !g.yourTurn ? '${g.found ?? ''}${g.thinking ? 'Checking…' : ''}'
+        g.ending != null && g.yourTurn ? '${g.ending!.goal}. ${g.ending!.idea}' : !g.yourTurn ? '${g.found ?? ''}${g.thinking ? 'Checking…' : ''}'
             : first ? guessing ? 'You start. Make a move: I’ll tell you if it’s one of the good ones.' : store.showPaths ? 'You start. Tap a path to see where it leads, or move any piece.' : 'You start. Tap a piece, then a square.'
-            : guessing ? 'Your move. Can you find a good one?' : store.showPaths ? 'Your move' : 'Your move. What does your opponent want?',
-        style: first && g.yourTurn ? t.bodyLarge : t.titleMedium,
+            : guessing ? 'Your move. Can you find a good one?' : g.help != Help.off ? 'Your move' : 'Your move. What does your opponent want?',
+        style: (first || g.ending != null) && g.yourTurn ? t.bodyLarge : t.titleMedium,
       );
     } else {
       final p = g.line[n.ply], move = g.moves[n.ply], san = p.san(move);
@@ -397,9 +405,27 @@ class _PathRow extends StatelessWidget {
 class _End extends StatelessWidget {
   const _End({required this.game});
   final Game game;
+
+  Widget _ending(BuildContext context, Ending e) {
+    final t = context.type, ok = game.passed, clean = ok && !game.helped;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(children: [
+        Guide(mood: ok ? Mood.proud : Mood.worried, beat: game.result, size: 72),
+        const SizedBox(width: 8),
+        Expanded(child: Text(clean ? 'You know this one' : ok ? 'Nearly yours' : 'Not yet', style: t.headlineLarge)),
+        if (clean) const Crown(size: 48),
+      ]),
+      const SizedBox(height: 4),
+      Text('${game.how}. ${ok && !clean ? 'Once more without help, and it counts.' : ok ? '' : e.idea}', style: t.bodyLarge),
+      const SizedBox(height: 14),
+      Btn(clean ? 'Back to your endings' : 'Try it again', () => clean ? Navigator.pop(context) : Navigator.pushReplacement(context, page<void>(PlayPage(white: e.white, level: game.level, from: e.fen, ending: e))), color: Look.red),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = context.type, n = game.newPuzzles;
+    if (game.ending case final e?) return _ending(context, e);
     final rec = Store.it.games.firstOrNull;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
@@ -434,7 +460,7 @@ class _End extends StatelessWidget {
 
 /// "Play on from here": against the computer, at your level. A game you're
 /// in the middle of is only put aside when you say so.
-Future<void> playOn(BuildContext context, String fen, {required bool white}) async {
+Future<void> playOn(BuildContext context, String fen, {required bool white, Ending? ending}) async {
   final s = Store.it, running = ((s.current?['m'] as String?) ?? '').isNotEmpty;
   if (running) {
     final sure = await showDialog<bool>(
@@ -447,5 +473,5 @@ Future<void> playOn(BuildContext context, String fen, {required bool white}) asy
     );
     if (!(sure ?? false)) return;
   }
-  if (context.mounted) await Navigator.push(context, page<void>(PlayPage(white: white, level: s.level, from: fen)));
+  if (context.mounted) await Navigator.push(context, page<void>(PlayPage(white: white, level: s.level, from: fen, ending: ending)));
 }
