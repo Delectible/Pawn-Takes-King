@@ -9,6 +9,7 @@ import '../../core/store.dart';
 import '../../main.dart';
 import '../../ui/board.dart';
 import '../../ui/look.dart';
+import '../../ui/paper.dart';
 import '../games/review_page.dart';
 import '../train/exercise_page.dart';
 import 'game.dart';
@@ -98,7 +99,6 @@ class _PlayPageState extends State<PlayPage> {
     final sure = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        backgroundColor: c.look.card,
         title: const Text('Resign this game?'),
         content: const Text('It still counts for your review and puzzles.'),
         actions: [Btn('Keep playing', () => Navigator.pop(c, false), quiet: true), Btn('Resign', () => Navigator.pop(c, true))],
@@ -165,7 +165,7 @@ class _PlayPageState extends State<PlayPage> {
                   Text('Looking for good paths…', style: context.type.bodySmall)
                 else
                   for (final (i, p) in paths.indexed) _PathRow(
-                    letter: 'ABC'[i], color: Look.paths[i], word: context.look.words[i], path: p, open: open == i, watching: open == i && _step != null,
+                    index: i, color: Look.paths[i], word: context.look.words[i], path: p, open: open == i, watching: open == i && _step != null,
                     onTap: () => setState(() {
                       _stopWalk();
                       _open = open == i ? null : i;
@@ -200,46 +200,54 @@ class _PlayPageState extends State<PlayPage> {
     );
   }
 
-  /// One line on what just happened.
+  /// The pawn, and one line on what just happened.
   Widget _said(Game g) {
     final l = context.look, t = context.type;
     if (g.engineLost) {
       return Row(children: [
+        const Guide(mood: Mood.worried, size: 52),
+        const SizedBox(width: 6),
         Expanded(child: Text('The chess engine didn’t answer.', style: t.bodyMedium)),
         Btn('Try again', g.retry),
       ]);
     }
-    final n = g.lastNote;
+    final n = g.lastNote, first = store.games.isEmpty && g.moves.length < 2;
+    final mood = n == null
+        ? g.thinking && !g.yourTurn ? Mood.thinking : Mood.calm
+        : n.verdict.isBad ? Mood.worried : n.verdict == Verdict.best ? Mood.proud : n.verdict == Verdict.good ? Mood.happy : Mood.calm;
+    final Widget words;
     if (n == null) {
-      return Text(g.yourTurn ? 'Your move' : g.thinking ? 'Checking…' : '', style: t.titleMedium);
+      words = Text(
+        !g.yourTurn ? g.thinking ? 'Checking…' : '' : first ? 'You start. Tap a path to see where it leads, or move any piece.' : 'Your move',
+        style: first && g.yourTurn ? t.bodyLarge : t.titleMedium,
+      );
+    } else {
+      final p = g.line[n.ply], san = p.san(g.moves[n.ply]);
+      words = Text.rich(TextSpan(children: [
+        TextSpan(text: '$san: ${n.verdict.label.toLowerCase()}. ', style: t.titleMedium!.copyWith(color: l.verdict(n.verdict))),
+        TextSpan(
+          text: n.verdict.index >= Verdict.slip.index
+              ? '${p.san(n.best)} was stronger.'
+              : g.yourTurn ? 'Your move.' : 'They’re thinking.',
+          style: t.bodyMedium,
+        ),
+      ]));
     }
-    final p = g.line[n.ply], san = p.san(g.moves[n.ply]);
-    final verdict = Row(children: [
-      Icon(n.verdict.isBad ? Icons.trending_down : n.verdict == Verdict.slip ? Icons.trending_flat : Icons.check, color: l.verdict(n.verdict), size: 22),
-      const SizedBox(width: 8),
-      Expanded(
-        child: Text.rich(TextSpan(children: [
-          TextSpan(text: '$san: ${n.verdict.label.toLowerCase()}. ', style: t.titleMedium!.copyWith(color: l.verdict(n.verdict))),
-          TextSpan(
-            text: n.verdict.index >= Verdict.slip.index
-                ? '${p.san(n.best)} was stronger.'
-                : g.yourTurn ? 'Your move.' : 'They’re thinking.',
-            style: t.bodyMedium,
-          ),
-        ])),
-      ),
+    return Row(children: [
+      Guide(mood: mood, beat: n?.ply, size: 52),
+      const SizedBox(width: 6),
+      Expanded(child: words),
+      if (n != null && n.verdict.isBad && g.yourTurn) ...[const SizedBox(width: 8), Btn('Take back', g.takeBack, quiet: true)],
     ]);
-    if (!n.verdict.isBad || !g.yourTurn) return verdict;
-    return Row(children: [Expanded(child: verdict), const SizedBox(width: 8), Btn('Take back', g.takeBack, quiet: true)]);
   }
 }
 
 class _PathRow extends StatelessWidget {
   const _PathRow({
-    required this.letter, required this.color, required this.word, required this.path, required this.open, required this.watching,
+    required this.index, required this.color, required this.word, required this.path, required this.open, required this.watching,
     required this.onTap, required this.onWatch, required this.onPlay,
   });
-  final String letter;
+  final int index;
   final Color color, word;
   final GamePath path;
   final bool open, watching;
@@ -253,7 +261,7 @@ class _PathRow extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 6),
       child: Material(
         color: l.card,
-        borderRadius: BorderRadius.circular(12),
+        shape: CutBorder(side: open ? BorderSide(color: color, width: 2.5) : BorderSide.none),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
@@ -261,7 +269,7 @@ class _PathRow extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Row(children: [
-                CircleAvatar(radius: 15, backgroundColor: color, child: Text(letter, style: t.titleMedium!.copyWith(color: Colors.white))),
+                PathBadge(index),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -300,7 +308,12 @@ class _End extends StatelessWidget {
     final t = context.type, n = game.newPuzzles;
     final rec = Store.it.games.firstOrNull;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text(switch (game.result) { 'won' => 'You won', 'lost' => 'You lost', _ => 'A draw' }, style: t.headlineLarge),
+      Row(children: [
+        Guide(mood: game.result == 'lost' ? Mood.worried : Mood.proud, beat: game.result, size: 72),
+        const SizedBox(width: 8),
+        Expanded(child: Text(switch (game.result) { 'won' => 'You won', 'lost' => 'You lost', _ => 'A draw' }, style: t.headlineLarge)),
+        if (game.result == 'won') const Crown(size: 48),
+      ]),
       const SizedBox(height: 4),
       Text('${game.how}. ${n == 0 ? 'No big mistakes to train on.' : n == 1 ? 'One new puzzle from this game.' : '$n new puzzles from this game.'}', style: t.bodyLarge),
       const SizedBox(height: 14),

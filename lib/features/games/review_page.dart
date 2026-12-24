@@ -9,6 +9,7 @@ import '../../core/store.dart';
 import '../../main.dart';
 import '../../ui/board.dart';
 import '../../ui/look.dart';
+import '../../ui/paper.dart';
 import '../play/game.dart';
 
 String resultWords(GameRecord g) => switch (g.result) { 'won' => 'Won', 'lost' => 'Lost', _ => 'Drew' };
@@ -29,9 +30,9 @@ class GamesPage extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 8),
             child: Material(
               color: l.card,
-              borderRadius: BorderRadius.circular(12),
+              shape: const CutBorder(),
               child: ListTile(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                shape: const CutBorder(),
                 title: Text('${resultWords(g)} against ${levels[g.level].name}', style: t.titleMedium),
                 subtitle: Text(
                   '${shown(g.opening ?? 'No named opening')}, as ${g.white ? 'White' : 'Black'}. ${g.at.day}/${g.at.month}',

@@ -6,6 +6,7 @@ import '../../core/rules.dart';
 import '../../core/store.dart';
 import '../../main.dart';
 import '../../ui/look.dart';
+import '../../ui/paper.dart';
 import 'exercise_page.dart';
 
 Future<void> trainPack(BuildContext context, {Opening? opening, Phase? phase}) async {
@@ -62,7 +63,7 @@ class _Card extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(color: context.look.card, borderRadius: BorderRadius.circular(16)),
+    decoration: ShapeDecoration(color: context.look.card, shape: const CutBorder(cut: 20)),
     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text(title, style: context.type.titleLarge),
       const SizedBox(height: 4),
@@ -140,9 +141,9 @@ class OpeningPage extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 6),
               child: Material(
                 color: l.card,
-                borderRadius: BorderRadius.circular(12),
+                shape: const CutBorder(),
                 child: ListTile(
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  shape: const CutBorder(),
                   title: Text(d.name, style: t.titleMedium),
                   subtitle: Text(d.san, style: t.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
                   trailing: Icon(due.contains(d) ? Icons.play_arrow : Icons.check, color: due.contains(d) ? l.ink : l.good),

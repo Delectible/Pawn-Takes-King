@@ -1,10 +1,12 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../core/rules.dart';
+import 'art.dart';
 import 'look.dart';
+import 'paper.dart';
+import 'scene.dart';
 
 /// A way drawn on the board: from square to square, with a badge at the end.
 class Trail {
@@ -15,14 +17,59 @@ class Trail {
 
   /// 1 for the move itself, less for later ones.
   final double weight;
+
+  /// The path's own shape: 0 round, 1 square on its tip, 2 triangle.
+  int get shape => max(0, Look.paths.indexOf(color));
+}
+
+/// The shape a path is known by, besides its colour and letter.
+Path pathShape(int shape, Offset c, double r) => switch (shape) {
+  1 => Path()..addPolygon([c - Offset(0, r * 1.22), c + Offset(r * 1.22, 0), c + Offset(0, r * 1.22), c - Offset(r * 1.22, 0)], true),
+  2 => Path()..addPolygon([c + Offset(0, -r * 1.4), c + Offset(r * 1.3, r * .95), c + Offset(-r * 1.3, r * .95)], true),
+  _ => Path()..addOval(Rect.fromCircle(center: c, radius: r)),
+};
+
+/// A lettered stop, for the lists next to the board.
+class PathBadge extends StatelessWidget {
+  const PathBadge(this.i, {super.key, this.size = 34});
+  final int i;
+  final double size;
+  @override
+  Widget build(BuildContext context) => CustomPaint(size: Size.square(size), painter: _BadgePainter(i));
+}
+
+class _BadgePainter extends CustomPainter {
+  _BadgePainter(this.i);
+  final int i;
+  @override
+  void paint(Canvas canvas, Size size) => drawStop(canvas, i, size.center(Offset.zero), size.width * .4, 'ABC'[i], Look.paths[i]);
+  @override
+  bool shouldRepaint(_BadgePainter o) => o.i != i;
+}
+
+void drawStop(Canvas canvas, int shape, Offset c, double r, String? letter, Color color) {
+  canvas
+    ..drawPath(pathShape(shape, c, r), Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = r * .36
+      ..strokeJoin = StrokeJoin.round)
+    ..drawPath(pathShape(shape, c, r), Paint()..color = color);
+  if (letter == null) return;
+  final tp = TextPainter(
+    text: TextSpan(text: letter, style: TextStyle(fontFamily: 'Gabarito', fontWeight: FontWeight.w800, fontSize: r * (shape == 2 ? 1.15 : 1.35), height: 1, color: Colors.white)),
+    textDirection: TextDirection.ltr,
+  )..layout();
+  tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2 - (shape == 2 ? r * .22 : 0)));
 }
 
 class _Piece {
-  _Piece(this.id, this.type, this.white, this.square);
-  final int id;
+  _Piece(this.type, this.white, this.square) : from = square;
   String type;
   final bool white;
-  String square;
+
+  /// Where it stands, and where its last slide began.
+  String square, from;
 }
 
 /// The board. Tap a piece and a square, or drag. [onMove] null = look only.
@@ -44,9 +91,17 @@ class Board extends StatefulWidget {
   State<Board> createState() => _BoardState();
 }
 
-class _BoardState extends State<Board> {
+class _BoardState extends State<Board> with TickerProviderStateMixin {
   final _pieces = <_Piece>[];
-  int _nextId = 0;
+  _Piece? _taken;
+
+  /// One move: the slide, then the taken piece going over.
+  late final _slide = AnimationController(vsync: this, duration: const Duration(milliseconds: 420), value: 1);
+  late final _mate = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
+
+  /// The paths drawing themselves.
+  late final _draw = AnimationController(vsync: this, duration: const Duration(milliseconds: 420), value: 1);
+  bool get _still => WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations;
   String? _sel, _dropped;
   List<Mv> _promo = [];
   Offset? _down, _drag;
@@ -57,7 +112,19 @@ class _BoardState extends State<Board> {
   void initState() {
     super.initState();
     _match();
+    if (widget.pos.isMate) _mate.value = 1;
+    if (widget.trails.isNotEmpty && !_still) _draw.forward(from: 0);
   }
+
+  @override
+  void dispose() {
+    _slide.dispose();
+    _mate.dispose();
+    _draw.dispose();
+    super.dispose();
+  }
+
+  static String _ways(List<Trail> t) => [for (final x in t) '${x.uci}${x.badge}'].join();
 
   @override
   void didUpdateWidget(Board old) {
@@ -66,7 +133,17 @@ class _BoardState extends State<Board> {
       _match();
       _sel = _drag = _down = null;
       _promo = [];
+      _slide.value = 0;
+      _still ? _slide.value = 1 : _slide.forward();
+      if (!widget.pos.isMate) {
+        _mate.value = 0;
+      } else if (_still) {
+        _mate.value = 1;
+      } else {
+        _mate.forward(from: 0);
+      }
     }
+    if (_ways(old.trails) != _ways(widget.trails)) _still ? _draw.value = 1 : _draw.forward(from: 0);
     if (widget.onMove == null) {
       _sel = _drag = null;
       _promo = [];
@@ -75,6 +152,10 @@ class _BoardState extends State<Board> {
 
   /// Keeps each piece's widget as it moves, so it slides there.
   void _match() {
+    for (final p in _pieces) {
+      p.from = p.square;
+    }
+    _taken = null;
     final want = {...widget.pos.pieces};
     final loose = <_Piece>[];
     for (final p in _pieces) {
@@ -94,12 +175,16 @@ class _BoardState extends State<Board> {
       if (from != null) {
         loose.remove(from);
         from
+          ..from = from.square == _dropped ? e.key : from.square
           ..square = e.key
           ..type = e.value.$1;
+        // Let go over its square: it's there already.
+        if (e.key == _dropped) from.from = e.key;
       } else {
-        _pieces.add(_Piece(_nextId++, e.value.$1, e.value.$2, e.key));
+        _pieces.add(_Piece(e.value.$1, e.value.$2, e.key));
       }
     }
+    if (loose.length == 1) _taken = loose.first;
     _pieces.removeWhere(loose.contains);
   }
 
@@ -168,20 +253,19 @@ class _BoardState extends State<Board> {
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
     final side = min(box.maxWidth, box.maxHeight);
     _s = side / 8;
-    final l = context.look, still = MediaQuery.of(context).disableAnimations;
+    final l = context.look;
     final to = {for (final m in _from(_sel)) m.to};
     final checked = widget.pos.isCheck
         ? widget.pos.pieces.entries.where((e) => e.value == ('k', widget.pos.whiteToMove)).firstOrNull?.key
         : null;
     final last = widget.last;
     final tints = {
-      if (last != null) ...{last.substring(0, 2): const Color(0x66F2C230), last.substring(2, 4): const Color(0x88F2C230)},
+      if (last != null) ...{last.substring(0, 2): inkColor.withValues(alpha: .2), last.substring(2, 4): inkColor.withValues(alpha: .26)},
       // Not `?key:`: with a const value it crashes the web compiler (3.47.8).
       if (checked != null) checked: Look.red.withValues(alpha: .6),
       ...widget.marks,
-      if (_sel case final s?) s: const Color(0xAAF2C230),
+      if (_sel case final s?) s: inkColor.withValues(alpha: .5),
     };
-    Widget piece(_Piece p) => SvgPicture.asset('assets/pieces/${p.white ? 'w' : 'b'}${p.type.toUpperCase()}.svg', width: _s, height: _s);
     final dragging = _drag == null ? null : _pieces.where((p) => p.square == _sel).firstOrNull;
     return Center(
       child: Semantics(
@@ -195,17 +279,13 @@ class _BoardState extends State<Board> {
           child: SizedBox.square(
             dimension: side,
             child: Stack(clipBehavior: Clip.none, children: [
-              Positioned.fill(child: RepaintBoundary(child: CustomPaint(painter: _Squares(l, widget.whiteBelow, tints)))),
-              for (final p in _pieces)
-                if (p != dragging)
-                  AnimatedPositioned(
-                    key: ValueKey(p.id),
-                    duration: still || p.square == _dropped ? Duration.zero : const Duration(milliseconds: 190),
-                    curve: Curves.easeOutCubic,
-                    left: _at(p.square).dx, top: _at(p.square).dy, width: _s, height: _s,
-                    child: piece(p),
-                  ),
-              Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _Trails(widget.trails, _at, _s, widget.whiteBelow)))),
+              Positioned.fill(child: RepaintBoundary(child: CustomPaint(painter: _Squares(l, widget.whiteBelow, tints, last?.substring(0, 2))))),
+              Positioned.fill(
+                child: RepaintBoundary(
+                  child: CustomPaint(painter: _PiecesPainter([..._pieces], _taken, dragging, _sel, _at, _s, widget.pos, _slide, _mate)),
+                ),
+              ),
+              Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _Trails(widget.trails, _at, _s, _draw)))),
               if (to.isNotEmpty)
                 Positioned.fill(
                   child: IgnorePointer(
@@ -215,7 +295,7 @@ class _BoardState extends State<Board> {
               if (dragging != null)
                 Positioned(
                   left: _drag!.dx - _s * .65, top: _drag!.dy - _s * .8, width: _s * 1.3, height: _s * 1.3,
-                  child: SvgPicture.asset('assets/pieces/${dragging.white ? 'w' : 'b'}${dragging.type.toUpperCase()}.svg'),
+                  child: PieceIcon(dragging.type, white: dragging.white, size: _s * 1.3),
                 ),
               if (_promo.isNotEmpty) _choosePromo(l),
             ]),
@@ -231,12 +311,12 @@ class _BoardState extends State<Board> {
       child: Center(
         child: Material(
           color: l.light,
-          borderRadius: BorderRadius.circular(16),
+          shape: const CutBorder(cut: 16),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             for (final t in ['q', 'r', 'b', 'n'])
               IconButton(
                 tooltip: 'Make a ${pieceName[t]}',
-                icon: SvgPicture.asset('assets/pieces/${widget.pos.whiteToMove ? 'w' : 'b'}${t.toUpperCase()}.svg', width: 52, height: 52),
+                icon: PieceIcon(t, white: widget.pos.whiteToMove, size: 52),
                 onPressed: () {
                   final m = _promo.firstWhere((m) => m.promo == t);
                   setState(() {
@@ -254,7 +334,10 @@ class _BoardState extends State<Board> {
 }
 
 class _Squares extends CustomPainter {
-  _Squares(this.l, this.whiteBelow, this.tints);
+  _Squares(this.l, this.whiteBelow, this.tints, this.left);
+
+  /// The square just left: only its half in the shade is tinted.
+  final String? left;
   final Look l;
   final bool whiteBelow;
   final Map<String, Color> tints;
@@ -267,9 +350,13 @@ class _Squares extends CustomPainter {
         final name = whiteBelow ? sq(x, 7 - y) : sq(7 - x, y);
         final light = (x + y).isEven, r = Rect.fromLTWH(x * s, y * s, s + .5, s + .5);
         canvas.drawRect(r, p..color = light ? l.light : l.dark);
-        if (tints[name] case final t?) canvas.drawRect(r, p..color = t);
+        if (tints[name] case final t?) {
+          name == left && t.a < .21
+              ? canvas.drawPath(Path()..addPolygon([r.topRight, r.bottomRight, r.bottomLeft], true), p..color = t)
+              : canvas.drawRect(r, p..color = t);
+        }
         void write(String t, Offset at) => (TextPainter(
-          text: TextSpan(text: t, style: TextStyle(fontFamily: 'Gabarito', fontWeight: FontWeight.w600, fontSize: (s * .2).clamp(9, 14), color: const Color(0xFF3A2C52))),
+          text: TextSpan(text: t, style: TextStyle(fontFamily: 'Gabarito', fontWeight: FontWeight.w600, fontSize: (s * .2).clamp(9, 14), color: inkColor.withValues(alpha: .7))),
           textDirection: TextDirection.ltr,
         )..layout()).paint(canvas, at);
         if (x == 0) write(name[1], Offset(r.left + s * .05, r.top + s * .03));
@@ -279,7 +366,7 @@ class _Squares extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Squares o) => o.l != l || o.whiteBelow != whiteBelow || o.tints.toString() != tints.toString();
+  bool shouldRepaint(_Squares o) => o.l != l || o.left != left || o.whiteBelow != whiteBelow || o.tints.toString() != tints.toString();
 }
 
 class _Dots extends CustomPainter {
@@ -291,11 +378,15 @@ class _Dots extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     for (final (o, takes) in at) {
       final c = o + Offset(s / 2, s / 2);
-      final p = Paint()..color = const Color(0xFF241A35).withValues(alpha: .42);
+      final p = Paint()..color = inkColor.withValues(alpha: .5), r = s * .17, e = s * .28;
       if (takes) {
-        canvas.drawCircle(c, s * .44, p..style = PaintingStyle.stroke..strokeWidth = s * .08);
+        // Four corners cut, with the piece in the middle.
+        for (final (x, y) in const [(-1, -1), (1, -1), (1, 1), (-1, 1)]) {
+          final k = c + Offset(x * s / 2, y * s / 2);
+          canvas.drawPath(Path()..addPolygon([k, k - Offset(x * e, 0), k - Offset(0, y * e)], true), p);
+        }
       } else {
-        canvas.drawCircle(c, s * .15, p);
+        canvas.drawPath(Path()..addPolygon([c - Offset(0, r), c + Offset(r, 0), c + Offset(0, r), c - Offset(r, 0)], true), p);
       }
     }
   }
@@ -304,14 +395,77 @@ class _Dots extends CustomPainter {
   bool shouldRepaint(_Dots o) => true;
 }
 
+/// All the pieces on one sheet. A move lifts, slides and lands; what's taken
+/// goes over, away from the piece that takes it.
+class _PiecesPainter extends CustomPainter {
+  _PiecesPainter(this.pieces, this.taken, this.dragging, this.picked, this.at, this.s, this.pos, this.t, this.mate)
+    : super(repaint: Listenable.merge([t, mate]));
+  final List<_Piece> pieces;
+  final _Piece? taken, dragging;
+  final String? picked;
+  final Offset Function(String) at;
+  final double s;
+  final Pos pos;
+  final Animation<double> t, mate;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final v = t.value, go = Curves.easeInOutCubic.transform((v / .55).clamp(0, 1)), full = Size.square(s);
+    final lost = mate.value > 0 && pos.isMate ? pos.whiteToMove : null;
+    final moving = <_Piece>[];
+    _Piece? fallen;
+    for (final p in pieces) {
+      if (p == dragging) continue;
+      if (p.type == 'k' && p.white == lost) {
+        fallen = p;
+      } else if (v < 1 && p.from != p.square) {
+        moving.add(p);
+      } else {
+        final up = p.square == picked ? s * .07 : 0.0;
+        drawPiece(canvas, p.type, p.white, (at(p.square) - Offset(up, up)) & full);
+      }
+    }
+    if (taken case final x? when v < 1) {
+      final by = moving.where((p) => p.square == x.square).firstOrNull;
+      final fall = Curves.easeIn.transform(((v - .4) / .6).clamp(0, 1)), way = by != null && at(by.from).dx > at(x.square).dx ? -1.0 : 1.0;
+      final foot = at(x.square) + Offset(s * (.5 + .28 * way), s * .91);
+      canvas
+        ..saveLayer(null, Paint()..color = Color.fromRGBO(0, 0, 0, 1 - Curves.easeIn.transform(((v - .75) / .25).clamp(0, 1))))
+        ..translate(foot.dx + way * s * .35 * fall, foot.dy + s * .12 * fall)
+        ..rotate(way * 1.5 * fall)
+        ..translate(-foot.dx, -foot.dy);
+      drawPiece(canvas, x.type, x.white, at(x.square) & full);
+      canvas.restore();
+    }
+    for (final p in moving) {
+      final a = at(p.from), o = Offset.lerp(a, at(p.square), go)!, lift = sin(pi * go) * s * .12;
+      final land = .07 * sin(pi * ((v - .55) / .3).clamp(0, 1));
+      canvas
+        ..save()
+        ..translate(o.dx + s / 2 - lift * .6, o.dy + s * .91 - lift)
+        ..scale((1 + land) * (1 + lift / s * .8), (1 - land) * (1 + lift / s * .8))
+        ..translate(-s / 2, -s * .91);
+      drawPiece(canvas, p.type, p.white, Offset.zero & full);
+      canvas.restore();
+    }
+    if (fallen != null) drawToppled(canvas, fallen.white, at(fallen.square) & full, Curves.easeIn.transform(((mate.value - .25) / .6).clamp(0, 1)));
+  }
+
+  @override
+  bool shouldRepaint(_PiecesPainter o) => true;
+}
+
 /// Paths look like walking routes: a rounded line with a pale edge, a small
 /// start mark and a lettered stop. Knights walk their corner.
 class _Trails extends CustomPainter {
-  _Trails(this.trails, this.at, this.s, this.whiteBelow);
+  _Trails(this.trails, this.at, this.s, this.t) : super(repaint: t);
   final List<Trail> trails;
   final Offset Function(String) at;
   final double s;
-  final bool whiteBelow;
+  final Animation<double> t;
+
+  /// How far trail [i] has come: each starts a little after the one before.
+  double _far(int i) => Curves.easeOut.transform(((t.value * (1 + .3 * (trails.length - 1)) - i * .3)).clamp(0, 1));
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -321,13 +475,16 @@ class _Trails extends CustomPainter {
     final order = [...trails]..sort((a, b) => length(b).compareTo(length(a)));
     for (final t in order) {
       final a = at(t.uci.substring(0, 2)) + half, b = at(t.uci.substring(2, 4)) + half, d = b - a;
-      final path = Path()..moveTo(a.dx, a.dy);
+      var path = Path()..moveTo(a.dx, a.dy);
       final knight = (d.dx.abs() - d.dy.abs()).abs() > s * .5 && d.dx.abs() > s * .5 && d.dy.abs() > s * .5;
       if (knight) {
         final corner = d.dx.abs() > d.dy.abs() ? Offset(b.dx, a.dy) : Offset(a.dx, b.dy);
         path.lineTo(corner.dx, corner.dy);
       }
       path.lineTo(b.dx, b.dy);
+      final far = _far(trails.indexOf(t));
+      if (far <= 0) continue;
+      if (far < 1) path = path.computeMetrics().first.extractPath(0, path.computeMetrics().first.length * far);
       final w = s * .15 * (.55 + .45 * t.weight);
       Paint pen(Color c, double width) => Paint()
         ..color = c
@@ -341,21 +498,14 @@ class _Trails extends CustomPainter {
         ..drawCircle(a, w * .95, Paint()..color = t.color);
     }
     final stops = <String, int>{};
-    for (final t in trails) {
+    for (final (i, t) in trails.indexed) {
+      final pop = ((_far(i) - .75) / .25).clamp(0.0, 1.0);
+      if (pop <= 0) continue;
       final to = t.uci.substring(2, 4);
       // Two paths can end on one square: their stops sit side by side.
-      final n = stops[to] = (stops[to] ?? 0) + 1, r = s * (t.badge == null ? .13 : .22);
+      final n = stops[to] = (stops[to] ?? 0) + 1, r = s * (t.badge == null ? .13 : .21) * pop;
       final c = at(to) + half - Offset((n - 1) * s * .34, (n - 1) * s * .34);
-      canvas
-        ..drawCircle(c, r + s * .03, Paint()..color = Colors.white)
-        ..drawCircle(c, r, Paint()..color = t.color);
-      if (t.badge != null) {
-        final tp = TextPainter(
-          text: TextSpan(text: t.badge, style: TextStyle(fontFamily: 'Gabarito', fontWeight: FontWeight.w800, fontSize: s * .3, height: 1, color: Colors.white)),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
-      }
+      drawStop(canvas, t.shape, c, r, t.badge, t.color);
     }
   }
 

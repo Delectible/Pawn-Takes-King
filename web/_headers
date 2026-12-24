@@ -6,6 +6,7 @@
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: credentialless
   X-Content-Type-Options: nosniff
+  Content-Security-Policy: frame-ancestors 'self' https://dingodigital.app
   Referrer-Policy: strict-origin-when-cross-origin
 
 # Only these are big and only change by name or with Flutter itself.

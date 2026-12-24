@@ -7,6 +7,9 @@ import 'features/games/review_page.dart';
 import 'features/play/setup_page.dart';
 import 'features/train/train_page.dart';
 import 'ui/look.dart';
+import 'ui/nav.dart';
+import 'ui/paper.dart';
+import 'ui/scene.dart';
 
 /// One engine for the whole app; tests put their own here.
 Engine engine = UciEngine();
@@ -17,14 +20,13 @@ Future<void> main() async {
   runApp(const App());
 }
 
-/// Every page change: short, so taps feel answered.
+/// Every page change: wiped on along the diagonal, short enough to feel
+/// answered.
 Route<T> page<T>(Widget child) => PageRouteBuilder<T>(
-  transitionDuration: const Duration(milliseconds: 220),
-  reverseTransitionDuration: const Duration(milliseconds: 180),
+  transitionDuration: const Duration(milliseconds: 340),
+  reverseTransitionDuration: const Duration(milliseconds: 260),
   pageBuilder: (_, _, _) => child,
-  transitionsBuilder: (c, a, _, child) => MediaQuery.of(c).disableAnimations
-      ? child
-      : FadeTransition(opacity: CurvedAnimation(parent: a, curve: Curves.easeOut), child: child),
+  transitionsBuilder: (c, a, _, child) => Wipe(t: CurvedAnimation(parent: a, curve: Curves.easeInOut), child: child),
 );
 
 class App extends StatelessWidget {
@@ -47,42 +49,24 @@ class Home extends StatefulWidget {
 
 class _HomeState extends State<Home> {
   int _tab = 0;
-  static const _tabs = [
-    ('Play', Icons.play_arrow_outlined, Icons.play_arrow),
-    ('Train', Icons.fitness_center_outlined, Icons.fitness_center),
-    ('Games', Icons.history, Icons.history),
-  ];
 
   @override
-  Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= 760;
-    final body = SafeArea(child: IndexedStack(index: _tab, children: const [SetupPage(), TrainPage(), GamesPage()]));
-    if (!wide) {
-      return Scaffold(
-        body: body,
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _tab,
-          onDestinationSelected: (i) => setState(() => _tab = i),
-          destinations: [for (final t in _tabs) NavigationDestination(icon: Icon(t.$2), selectedIcon: Icon(t.$3), label: t.$1)],
+  Widget build(BuildContext context) => Scaffold(
+    body: LayoutBuilder(builder: (context, box) {
+      final shape = HomeShape(box.biggest, MediaQuery.paddingOf(context));
+      final room = shape.wide ? EdgeInsets.only(left: shape.nav) : EdgeInsets.only(bottom: shape.nav);
+      Widget beside(Widget c) => Padding(padding: room, child: SafeArea(bottom: false, child: c));
+      return Stack(fit: StackFit.expand, children: [
+        IndexedStack(index: _tab, sizing: StackFit.expand, children: [
+          SetupPage(shape: shape, onTrain: () => setState(() => _tab = 1)),
+          beside(const TrainPage()),
+          beside(const GamesPage()),
+        ]),
+        Align(
+          alignment: shape.wide ? Alignment.centerLeft : Alignment.bottomCenter,
+          child: Nav(at: _tab, shape: shape, onPick: (i) => setState(() => _tab = i)),
         ),
-      );
-    }
-    final l = context.look;
-    return Scaffold(
-      body: Row(children: [
-        NavigationRail(
-          backgroundColor: l.card,
-          indicatorColor: l.dark.withValues(alpha: .4),
-          selectedIndex: _tab,
-          labelType: NavigationRailLabelType.all,
-          onDestinationSelected: (i) => setState(() => _tab = i),
-          destinations: [
-            for (final t in _tabs)
-              NavigationRailDestination(icon: Icon(t.$2), selectedIcon: Icon(t.$3), label: Text(t.$1), padding: const EdgeInsets.symmetric(vertical: 6)),
-          ],
-        ),
-        Expanded(child: body),
-      ]),
-    );
-  }
+      ]);
+    }),
+  );
 }

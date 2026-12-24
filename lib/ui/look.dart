@@ -1,38 +1,43 @@
 import 'package:flutter/material.dart';
 
 import '../core/judge.dart';
+import 'art.dart';
+import 'paper.dart';
 
-/// The app's colours: a lilac board on a lilac-grey ground, plum ink, and
-/// three path colours that stay apart on both square colours. Paths always
-/// carry a letter too, never colour alone.
+/// The app's colours, each with one job: red acts (and is the pawn's side of
+/// the story), ink is text and the king, warm paper is the ground, gold is
+/// only for crowns, wins and promotion. The three paths have a colour, a
+/// letter and a shape each, never colour alone.
 @immutable
 class Look extends ThemeExtension<Look> {
   const Look({
     required this.ground, required this.card, required this.ink, required this.soft, required this.line,
     required this.light, required this.dark, required this.words, required this.good, required this.bad,
+    required this.nav, required this.shadow,
   });
-  final Color ground, card, ink, soft, line, light, dark, good, bad;
+  final Color ground, card, ink, soft, line, light, dark, good, bad, nav, shadow;
 
   /// The path colours for text on [card].
   final List<Color> words;
 
-  static const paths = [Color(0xFF08766A), Color(0xFFB85000), Color(0xFFAD1F6B)];
-  static const red = Color(0xFFD9372C);
+  /// Told apart with every kind of colour blindness (measured), and by shape.
+  static const paths = [Color(0xFF0B7A3E), Color(0xFF5B2BB5), Color(0xFFB0187A)];
+  static const red = redColor;
 
   static const day = Look(
-    ground: Color(0xFFE6E0F0), card: Color(0xFFFCFAFF), ink: Color(0xFF241A35), soft: Color(0xFF62567A),
-    line: Color(0xFFCDC3DE), light: Color(0xFFF1ECF9), dark: Color(0xFFA894C6), words: paths,
-    good: Color(0xFF08766A), bad: Color(0xFFBF2A20),
+    ground: Color(0xFFFBE8CC), card: Color(0xFFFFF7E9), ink: inkColor, soft: Color(0xFF655A72),
+    line: Color(0xFFE5CBA6), light: Color(0xFFFFEFD8), dark: Color(0xFFF0977A), words: paths,
+    good: Color(0xFF0B7A3E), bad: Color(0xFFBC2210), nav: inkColor, shadow: inkColor,
   );
   static const night = Look(
-    ground: Color(0xFF1B1526), card: Color(0xFF281F37), ink: Color(0xFFF2EDF9), soft: Color(0xFFB4A8C9),
-    line: Color(0xFF43375A), light: Color(0xFFD2C7E4), dark: Color(0xFF806CA3),
-    words: [Color(0xFF5CD0BC), Color(0xFFFFA25C), Color(0xFFF78ABF)],
-    good: Color(0xFF5CD0BC), bad: Color(0xFFFF8A7E),
+    ground: Color(0xFF17142B), card: Color(0xFF272146), ink: Color(0xFFFFEBD0), soft: Color(0xFFBDB0C4),
+    line: Color(0xFF463C6E), light: Color(0xFFE2C4A6), dark: Color(0xFFA9523F),
+    words: [Color(0xFF63D394), Color(0xFFBBA2FF), Color(0xFFFF8CCB)],
+    good: Color(0xFF63D394), bad: Color(0xFFFF8573), nav: Color(0xFF0F0D1E), shadow: Color(0xFF07060F),
   );
 
   static Look of(BuildContext c) => Theme.of(c).extension<Look>()!;
-  Color verdict(Verdict v) => v.isBad ? bad : v == Verdict.slip ? words[1] : good;
+  Color verdict(Verdict v) => v.isBad ? bad : v == Verdict.slip ? soft : good;
 
   @override
   Look copyWith() => this;
@@ -43,20 +48,18 @@ class Look extends ThemeExtension<Look> {
     brightness: b,
     fontFamily: 'Gabarito',
     scaffoldBackgroundColor: ground,
-    colorScheme: ColorScheme.fromSeed(seedColor: dark, brightness: b, surface: ground, onSurface: ink, primary: ink, onPrimary: card),
+    splashFactory: InkRipple.splashFactory,
+    colorScheme: ColorScheme.fromSeed(seedColor: red, brightness: b, surface: ground, onSurface: ink, primary: ink, onPrimary: card),
     extensions: [this],
+    dialogTheme: DialogThemeData(backgroundColor: card, shape: const CutBorder(cut: 22)),
+    bottomSheetTheme: BottomSheetThemeData(backgroundColor: ground, shape: const CutBorder(cut: 34), showDragHandle: false),
     textTheme: TextTheme(
-      headlineLarge: TextStyle(fontSize: 34, height: 1.05, fontWeight: FontWeight.w800, color: ink, letterSpacing: -.5),
-      titleLarge: TextStyle(fontSize: 21, height: 1.15, fontWeight: FontWeight.w800, color: ink),
+      headlineLarge: TextStyle(fontFamily: 'Poster', fontSize: 42, height: 1, fontWeight: FontWeight.w900, color: ink),
+      titleLarge: TextStyle(fontFamily: 'Poster', fontSize: 25, height: 1.1, fontWeight: FontWeight.w900, color: ink),
       titleMedium: TextStyle(fontSize: 17, height: 1.2, fontWeight: FontWeight.w600, color: ink),
       bodyLarge: TextStyle(fontSize: 16, height: 1.4, color: ink),
       bodyMedium: TextStyle(fontSize: 15, height: 1.35, color: ink),
       bodySmall: TextStyle(fontSize: 14, height: 1.3, color: soft),
-    ),
-    navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: card, indicatorColor: light.withValues(alpha: b == Brightness.light ? 1 : .18), height: 64,
-      labelTextStyle: WidgetStatePropertyAll(TextStyle(fontFamily: 'Gabarito', fontSize: 14, fontWeight: FontWeight.w600, color: ink)),
-      iconTheme: WidgetStatePropertyAll(IconThemeData(color: ink)),
     ),
   );
 }
@@ -66,33 +69,67 @@ extension LookText on BuildContext {
   TextTheme get type => Theme.of(this).textTheme;
 }
 
-/// The one button. [quiet] for everything that isn't the main thing to do.
-class Btn extends StatelessWidget {
-  const Btn(this.label, this.onTap, {super.key, this.icon, this.quiet = false, this.color, this.wide = false});
+/// The one button: a slip of paper on its shadow, pressed down into it.
+/// [quiet] for everything that isn't the main thing to do.
+class Btn extends StatefulWidget {
+  const Btn(this.label, this.onTap, {super.key, this.quiet = false, this.color, this.wide = false, this.big = false});
   final String label;
   final VoidCallback? onTap;
-  final IconData? icon;
-  final bool quiet, wide;
+  final bool quiet, wide, big;
   final Color? color;
+  @override
+  State<Btn> createState() => _BtnState();
+}
+
+class _BtnState extends State<Btn> {
+  bool _down = false, _focus = false;
 
   @override
   Widget build(BuildContext context) {
-    final l = context.look;
-    final style = FilledButton.styleFrom(
-      minimumSize: Size(wide ? double.infinity : 0, 46),
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      backgroundColor: quiet ? Colors.transparent : color ?? l.ink,
-      foregroundColor: quiet ? l.ink : color == null ? l.ground : Colors.white,
-      disabledBackgroundColor: quiet ? Colors.transparent : l.line,
-      disabledForegroundColor: l.soft.withValues(alpha: .7),
-      side: quiet ? BorderSide(color: l.line, width: 1.5) : null,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      textStyle: const TextStyle(fontFamily: 'Gabarito', fontSize: 16, fontWeight: FontWeight.w600),
+    final l = context.look, on = widget.onTap != null, quiet = widget.quiet;
+    final back = quiet ? l.card : !on ? l.line : widget.color ?? l.ink;
+    final front = !on ? l.soft : quiet ? l.ink : widget.color == null ? l.ground : Colors.white;
+    final depth = quiet || !on ? 0.0 : widget.big ? 5.0 : 3.0, push = _down && on ? depth : 0.0;
+    final edge = _focus ? BorderSide(color: widget.color == null && !quiet ? Look.red : l.ink, width: 3) : quiet ? BorderSide(color: l.line, width: 1.5) : BorderSide.none;
+    return Semantics(
+      button: true, enabled: on,
+      child: FocusableActionDetector(
+        enabled: on,
+        mouseCursor: on ? SystemMouseCursors.click : MouseCursor.defer,
+        onShowFocusHighlight: (f) => setState(() => _focus = f),
+        actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onTap?.call())},
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          onTapDown: on ? (_) => setState(() => _down = true) : null,
+          onTapUp: on ? (_) => setState(() => _down = false) : null,
+          onTapCancel: on ? () => setState(() => _down = false) : null,
+          child: Padding(
+            padding: EdgeInsets.only(right: depth, bottom: depth),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 70),
+              transform: Matrix4.translationValues(push, push, 0),
+              constraints: BoxConstraints(minHeight: widget.big ? 60 : 46, minWidth: widget.wide ? double.infinity : 0),
+              padding: EdgeInsets.symmetric(horizontal: widget.big ? 20 : 15, vertical: 8),
+              decoration: ShapeDecoration(
+                color: back,
+                shape: CutBorder(cut: widget.big ? 16 : 11, side: edge),
+                shadows: [if (depth > push) BoxShadow(color: l.shadow, offset: Offset(depth - push, depth - push))],
+              ),
+              child: Center(
+                widthFactor: 1, heightFactor: 1,
+                child: Text(
+                  widget.label, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
+                  style: widget.big
+                      ? TextStyle(fontFamily: 'Poster', fontSize: 28, height: 1.1, fontWeight: FontWeight.w900, color: front)
+                      : TextStyle(fontFamily: 'Gabarito', fontSize: 16, height: 1.2, fontWeight: FontWeight.w600, color: front),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
-    final text = Text(label, maxLines: 1, overflow: TextOverflow.ellipsis);
-    return icon == null
-        ? FilledButton(onPressed: onTap, style: style, child: text)
-        : FilledButton.icon(onPressed: onTap, style: style, icon: Icon(icon, size: 20), label: text);
   }
 }
 
@@ -108,7 +145,7 @@ class PageColumn extends StatelessWidget {
   });
 }
 
-/// A pick-one row of chips.
+/// A pick-one row of slips.
 class Picks<T> extends StatelessWidget {
   const Picks({super.key, required this.options, required this.chosen, required this.onPick});
   final Map<T, String> options;
@@ -119,20 +156,12 @@ class Picks<T> extends StatelessWidget {
     final l = context.look;
     return Wrap(spacing: 8, runSpacing: 8, children: [
       for (final e in options.entries)
-        Semantics(
-          button: true, selected: chosen(e.key),
-          child: Material(
-            color: chosen(e.key) ? l.ink : l.card,
-            borderRadius: BorderRadius.circular(12),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: () => onPick(e.key),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                child: Text(e.value, style: context.type.titleMedium!.copyWith(fontSize: 16, color: chosen(e.key) ? l.ground : l.ink)),
-              ),
-            ),
-          ),
+        Sheet(
+          selected: chosen(e.key),
+          color: chosen(e.key) ? l.ink : l.card,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          onTap: () => onPick(e.key),
+          child: Text(e.value, style: context.type.titleMedium!.copyWith(fontSize: 16, color: chosen(e.key) ? l.ground : l.ink)),
         ),
     ]);
   }

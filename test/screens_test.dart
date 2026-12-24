@@ -12,6 +12,7 @@ import 'package:pawn_takes_king/features/train/exercise_page.dart';
 import 'package:pawn_takes_king/features/train/train_page.dart';
 import 'package:pawn_takes_king/main.dart' as app;
 import 'package:pawn_takes_king/ui/board.dart';
+import 'package:pawn_takes_king/ui/look.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fakes.dart';
@@ -32,6 +33,7 @@ void main() {
     for (final w in ['Regular', 'SemiBold', 'ExtraBold']) {
       await (FontLoader('Gabarito')..addFont(Future.value(ByteData.sublistView(File('assets/fonts/Gabarito-$w.ttf').readAsBytesSync())))).load();
     }
+    await (FontLoader('Poster')..addFont(Future.value(ByteData.sublistView(File('assets/fonts/Poster.ttf').readAsBytesSync())))).load();
   });
 
   Future<void> open(WidgetTester t, Size size) async {
@@ -58,15 +60,15 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.text('Play').last);
       await t.pumpAndSettle();
-      await t.tap(find.text('Start a game'));
+      await t.tap(find.widgetWithText(Btn, 'Play'));
       for (var i = 0; i < 6; i++) {
         await t.pump(const Duration(milliseconds: 300));
       }
-      expect(find.byType(CircleAvatar), findsAtLeastNWidgets(2), reason: 'paths on show');
+      expect(find.byType(PathBadge), findsAtLeastNWidgets(2), reason: 'paths on show');
       final board = t.getRect(find.byType(Board).last);
       expect(board.left >= 0 && board.right <= e.value.width && board.bottom <= e.value.height, true, reason: '$board');
       expect(board.shortestSide, greaterThan(e.value.shortestSide * .55));
-      await t.tap(find.byType(CircleAvatar).first);
+      await t.tap(find.byType(PathBadge).first);
       await t.pump(const Duration(milliseconds: 300));
       expect(find.text('Watch it'), findsOneWidget);
       await tapSquare(t, 'e2');
