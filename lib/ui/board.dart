@@ -22,6 +22,9 @@ class Trail {
   int get shape => max(0, Look.paths.indexOf(color));
 }
 
+/// Their moves: drawn in ink.
+const inkTrail = inkColor;
+
 /// The shape a path is known by, besides its colour and letter.
 Path pathShape(int shape, Offset c, double r) => switch (shape) {
   1 => Path()..addPolygon([c - Offset(0, r * 1.22), c + Offset(r * 1.22, 0), c + Offset(0, r * 1.22), c - Offset(r * 1.22, 0)], true),

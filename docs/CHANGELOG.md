@@ -3,6 +3,31 @@
 Every request, numbered. `[ ]` planned, `[~]` in progress, `[x]` done
 (→ version, date), `[-]` dropped.
 
+## 0.2.0 (requested 2026-12-24, built, not live)
+
+- [x] **3.1 A whole new look: the small one wins.** Our own cut-paper pieces,
+  big poster type, day and night, and home as a scene where the pawn topples
+  the king. → 0.2.0 · 2026-12-24
+- [x] **3.2 Motion:** pieces lift, slide and land; a taken piece is knocked
+  over; paths draw themselves; mate topples the king; pages wipe on the
+  diagonal. Off when your device asks for less. → 0.2.0 · 2026-12-24
+- [x] **3.3 The pawn guides you** and marches a square with every puzzle, six
+  to a crown; openings have their own march. → 0.2.0 · 2026-12-24
+- [x] **3.4 One tap to a board**, opponents as pieces, and your crowns beside
+  the ones you've beaten. → 0.2.0 · 2026-12-24
+- [x] **3.5 Show me why** a move was bad, played out on the board.
+  → 0.2.0 · 2026-12-24
+- [x] **3.6 What do they want?** → 0.2.0 · 2026-12-24
+- [x] **3.7 One of these is a trap**, a way to play. → 0.2.0 · 2026-12-24
+- [x] **3.8 Save everything to a file** and load it anywhere.
+  → 0.2.0 · 2026-12-24
+- [x] **3.9 A mistake you take back still becomes a puzzle.**
+  → 0.2.0 · 2026-12-24
+- [x] **3.10 Play again keeps the opening** you're practising.
+  → 0.2.0 · 2026-12-24
+- [x] **3.11 A first picture** that dingodigital.app can open into.
+  → 0.2.0 · 2026-12-24
+
 ## 0.1.1 (requested 2026-12-23)
 
 - [x] **2.1 Closing the app right after a move keeps the move**, and a game won

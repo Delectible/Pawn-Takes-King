@@ -215,6 +215,67 @@ void main() {
       h.dispose();
     });
 
+    test('a mistake taken back still becomes a puzzle, once', () async {
+      final e = FakeEngine({Pos.start().fen: [l('e2e4 e7e5', 40), l('g1f3 d7d5', 35), l('g2g4 e7e5 f2f3 d8h4', -500)]});
+      var g = await begin(e);
+      for (var i = 0; i < 2; i++) {
+        await g.play('g2g4');
+        await settle();
+        g.takeBack();
+        await settle();
+      }
+      expect((g.takenBack.length, g.notes.length, s.mine.length), (1, 0, 0));
+      // It lives through closing the app.
+      final saved = jsonDecode(jsonEncode(s.current)) as Json;
+      g.dispose();
+      g = Game(engine: e, store: s, white: true, level: 1, botPause: Duration.zero)..resume(saved);
+      await settle();
+      await g.play('e2e4');
+      await settle();
+      g.resign();
+      final p = s.mine.single;
+      expect((p.played, p.accept.first, p.reply.join(' ')), ('g2g4', 'e2e4', 'e7e5 f2f3 d8h4'));
+      expect(s.games.single.notes.single.verdict, Verdict.best);
+      g.dispose();
+    });
+
+    test('one of these is a trap: shown, counted, and never in a normal game', () async {
+      final start = uciLine('e4 d5').fold(Pos.start(), (Pos a, m) => a.play(m));
+      final lines = [l('e4d5 d8d5', 40), l('b1c3 d5e4', 30), l('f1b5 c7c6 b5a4 b7b5', -250), l('h2h4 d5e4', -200)];
+      final traps = trapsIn(start, lines);
+      expect(traps.map((t) => t.san), ['Bb5+']);
+      expect(pickPaths(start, lines).any((p) => p.trap), false);
+      // Mate and won material are never promised by one.
+      expect(traps.single.why, 'Checks the king, so they must answer it.');
+
+      s.help = Help.trap;
+      final e = FakeEngine({start.fen: lines, start.play('f1b5').fen: [l('c7c6 b5a4 b7b5', 250)]});
+      final g = Game(engine: e, store: s, white: true, level: 1, random: Random(2), botPause: Duration.zero)
+        ..resume({'m': 'e2e4 d7d5', 'n': <dynamic>[], 'g': <String, dynamic>{}});
+      await settle();
+      expect((g.pos.fen.split(' ').first, g.paths.length, g.paths.where((p) => p.trap).length), (start.fen.split(' ').first, 3, 1));
+      await g.play('f1b5');
+      await settle();
+      expect((g.lastTrap!.san, g.trapsShown, g.trapsSpotted, g.lastNote!.verdict), ('Bb5+', 1, 0, Verdict.blunder));
+      g.dispose();
+    });
+
+    test('what do they want: only when it matters', () async {
+      // Scholar's mate is on its way: Black to move sees Qxf7.
+      const f = 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3';
+      final theirs = Pos(f).otherSide;
+      expect(threatIn(theirs, [l('h5f7', 9999, mate: 1)], 50)!.why, 'Checkmate.');
+      expect(threatIn(theirs, [l('g1f3 g8f6', 40)], 50), null);
+      expect(threatIn(theirs, [], 50), null);
+      final g = await begin(FakeEngine({}));
+      await g.askThreat();
+      expect((g.threatKnown, g.threat), (true, null));
+      await g.play('e2e4');
+      await settle();
+      expect(g.threatAsked, false);
+      g.dispose();
+    });
+
     test('mate ends it and clears the game to carry on', () async {
       final g = Game(engine: FakeEngine({}), store: s, white: true, level: 1, botPause: Duration.zero)
         ..resume({'m': uciLine('e4 e5 Bc4 Nc6 Qh5 Nf6').join(' '), 'n': <dynamic>[], 'g': <String, dynamic>{}});
@@ -288,6 +349,63 @@ void main() {
     expect(s.yours.map((o) => o.id), ['italian']);
     final again = Store(prefs, now: () => now);
     expect((again.mine.length, again.games.length, again.tried), (2, 1, 3));
+  });
+
+  test('why a move was bad: their answer, in words that hold', () {
+    final after = Pos('rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2');
+    expect(punishment(after, ['d8h4'], 0), (san: 'Qh4#', why: 'Checkmate.'));
+    expect(punishment(after, ['b8c6'], 40), null, reason: 'one quiet move shows nothing');
+    expect(punishment(after, ['a1a1'], 40), null);
+    for (final cp in [-600, -90, 0, 35, 800]) {
+      expect(cpOf(winChance(cp)), closeTo(cp, 1));
+    }
+  });
+
+  test('saved to a file and back: nothing lost, twice changes nothing', () async {
+    final now = DateTime(2026, 12, 24);
+    Future<Store> fresh() async {
+      SharedPreferences.setMockInitialValues({});
+      return Store(await SharedPreferences.getInstance(), now: () => now);
+    }
+
+    MyPuzzle p(String id) => MyPuzzle(id: id, fen: Pos.start().fen, accept: ['e2e4'], pv: ['e2e4'], played: 'g2g4', phase: Phase.opening, due: now);
+    GameRecord g(String id, int day) => GameRecord(id: id, at: DateTime(2026, 12, day), white: true, level: 1, moves: ['e2e4'], result: 'won', opening: null, notes: []);
+    final a = await fresh()
+      ..addGame(g('1', 1), [p('1-0'), p('1-1')])
+      ..picked = {'italian'};
+    a
+      ..answered(a.mine.first, true)
+      ..drilled('italian/x', true);
+    final file = a.backup();
+    final b = await fresh()
+      ..addGame(g('2', 2), [p('2-0')])
+      ..addGame(g('1', 1), [p('1-0')])
+      ..picked = {'ruy'}
+      ..saveYou();
+    expect(b.restore(file), (games: 0, puzzles: 1));
+    expect((b.games.map((x) => x.id).join(), b.mine.length), ('21', 3));
+    expect(b.picked, {'italian', 'ruy'});
+    expect((b.mine.firstWhere((x) => x.id == '1-0').box, b.drillBox['italian/x'], b.solved), (1, 1, 1));
+    final once = b.backup();
+    expect(b.restore(file), (games: 0, puzzles: 0));
+    expect(b.backup(), once);
+    for (final bad in ['', '{}', 'x', '{"app":"pawn-takes-king"}', file.replaceAll('e2e4', 'e2e5')]) {
+      expect(() => b.restore(bad), throwsFormatException, reason: bad);
+    }
+    expect(b.backup(), once);
+  });
+
+  test('saves from before 0.2.0 still open', () async {
+    SharedPreferences.setMockInitialValues({
+      'you': '{"picked":[],"box":{},"due":{},"rating":1000,"solved":7,"tried":9,"seen":[],"paths":false,"level":2}',
+      'mine': '[{"id":"1-6","f":"${Pos.start().fen}","a":["e2e4"],"v":["e2e4"],"x":"g2g4","h":"opening","o":null,"b":0,"d":0}]',
+      'games': '[{"id":"1","at":0,"w":true,"l":1,"m":"g2g4","r":"lost","o":null,"n":[{"p":0,"b":55,"a":20,"m":"e2e4","v":["e2e4"]}]}]',
+    });
+    final s = Store(await SharedPreferences.getInstance());
+    expect((s.help, s.showPaths), (Help.off, false));
+    expect([...s.mine.single.reply, ...s.games.single.notes.single.reply], isEmpty);
+    expect(marchOf(s.solved), (rank: 3, crowns: 1));
+    expect((marchOf(0), marchOf(6)), ((rank: 2, crowns: 0), (rank: 8, crowns: 1)));
   });
 
   test('the real Stockfish, as shipped, finds the paths', () async {

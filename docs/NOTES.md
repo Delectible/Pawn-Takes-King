@@ -9,10 +9,32 @@
 | `lib/core/repertoire.dart` | The 16 openings taught: lines, ideas, plans, endings. |
 | `lib/core/book.dart`, `puzzles.dart` | Opening names and replies; the puzzle pack. |
 | `lib/core/store.dart` | Everything saved, and when things come back. |
-| `lib/features/play` | Setting up and playing (`Game` holds the logic, no widgets). |
+| `lib/core/files*.dart` | Saving a file and choosing one, in the browser. |
+| `lib/features/play` | Home, setting up and playing (`Game` holds the logic, no widgets); `WhyPage`. |
 | `lib/features/train` | Train tab, an opening's page, solving (`ExercisePage`). |
 | `lib/features/games` | Past games and looking back at one. |
-| `lib/ui` | Colours, the button, the board. |
+| `lib/ui` | `look` colours, type, button; `paper` pieces, the pawn, the march, cut corners, the wipe; `scene` home's picture; `board`; `art` is generated. |
+| `tool/art.js` | Every drawing. After a change: `node tool/make_art.js`. |
+
+## The look: the small one wins
+Cut paper: flat shapes, one hard shadow, corners cut on the diagonal a pawn
+takes on. Red = act, and the pawn's steps; ink = text and the king; gold only
+for crowns, wins and promotion. Night has its own colours, not day's darkened.
+- **Drawings** live once, in `tool/art.js`. `tool/make_art.js` writes
+  `lib/ui/art.dart`, the icons, `share.png`, and the first picture and
+  theme-colors in `web/index.html`. Don't edit those by hand.
+- **The first picture** sits between `<!-- FIRST-FRAME -->` marks (style in
+  the head, `#ff` in the body), behind the app. dingodigital.app copies it for
+  its way in, so keep the marks, `ff-pawn` and `ff-king`. Its sums mirror
+  `HomeShape` in `scene.dart`: change both, or home jumps when the app starts.
+- **Paths** differ by colour and by shape (circle, diamond, triangle). The
+  colours were chosen by calculation to stay apart for colour-blind players.
+- **The march** is the one picture of progress: solved puzzles move the pawn a
+  square, six make a crown (`marchOf`); an opening's lines count in full once
+  they've come back right three times (`rankOfOpening`).
+- **Motion** never holds up a move, and is off when the device asks for less.
+- Start-up, 2026-12-24, a slowed browser here, five runs each: the app's first
+  frame after 1.42 s (0.1.1: 1.51 s), the first picture after 0.1 s.
 
 ## Paths
 On your turn Stockfish gives its six best lines in 0.9 s. `pickPaths` keeps
@@ -25,12 +47,23 @@ An attack is named only when taking would be legal if it were your turn again
 (`Pos.otherSide`): a pinned piece attacks nothing.
 Opening a path numbers your next moves on the board; Watch it plays it out.
 
+**One of these is a trap** (`Help.trap`): two good paths and one that takes,
+checks or attacks but costs 12 to 60 points. The wide look over every move is
+quick, so its candidate is checked again by itself before it's shown. Scores
+and plans are hidden then; the reason is still true. With no believable trap
+it says so.
+**What do they want?** is their best move if you passed, shown only when it
+mates or gains (`threatIn`). In check there is no passing, so it says that.
+**Show me why** plays their answer to your mistake (`punishment`), kept in the
+note as `r`. Notes from before 0.2.0 have none, and show no button.
+
 ## Verdicts and your puzzles
 Winning chance uses Lichess's published curve. What a move cost: under 2
 best, 6 good, 12 slip, 22 mistake, more a blunder. A game's moves that cost
 12 or more become puzzles, unless you were lost anyway (under 20%) or more
 than three moves were as good. Any move within 4 points of the best solves
-it. They come back after 1, 3, 7, 16, 35, 90 days; a miss starts over.
+it. Mistakes you take back count too (`Game.takenBack`), each once.
+They come back after 1, 3, 7, 16, 35, 90 days; a miss starts over.
 Measured 2026-12-23 on 104 moves from quick computer games, against a look of
 4 seconds: the verdict differed 21 times, and 17 times after a hurried move;
 which moves become puzzles changed twice in either case. A depth 12 look at
@@ -55,7 +88,8 @@ by Stockfish (none costs over 6 points), the words by nobody yet.
 - Puzzles: Lichess database, CC0. `tool/build_puzzles.py` (4,386 out of the
   first 900,000; popularity 88+, 500+ plays, rated 400 to 2300).
 - Openings: lichess-org/chess-openings, CC0. `tool/build_book_test.dart`.
-- Pieces: Chessnut by Alexis Luengas, Apache 2.0. Font: Gabarito, OFL.
+- Pieces: our own. Fonts: Gabarito, and Londrina Solid cut down and renamed
+  Poster, as its licence asks (both OFL).
 - Engine: Stockfish 19 lite, **GPL-3.0**, unmodified, in its own worker
   (`web/engine`). Read the planner's licence item before a store release.
 
@@ -67,6 +101,9 @@ read is kept as `<name>.bad` and the rest loads. Your move is saved the moment
 it's on the board, before its verdict; a finished game stays in `current` until
 it's recorded, so carrying on records it. A move closed before its verdict is
 kept without one.
+**One file** (Games, Keep your games): `Store.backup` and `restore`. Restoring
+adds, never replaces; the same file twice changes nothing; a file that isn't
+ours, or holds a move that can't be played, changes nothing.
 
 ## Hosting
 **Live now** at https://chess.dingodigital.app, Luca's domain for new projects

@@ -11,6 +11,9 @@ import '../../ui/board.dart';
 import '../../ui/look.dart';
 import '../../ui/paper.dart';
 import '../play/game.dart';
+import '../play/setup_page.dart';
+import '../play/why_page.dart';
+import 'keep_games.dart';
 
 String resultWords(GameRecord g) => switch (g.result) { 'won' => 'Won', 'lost' => 'Lost', _ => 'Drew' };
 
@@ -33,16 +36,20 @@ class GamesPage extends StatelessWidget {
               shape: const CutBorder(),
               child: ListTile(
                 shape: const CutBorder(),
+                contentPadding: const EdgeInsets.fromLTRB(10, 4, 14, 4),
+                leading: Portrait(g.level, size: 46),
                 title: Text('${resultWords(g)} against ${levels[g.level].name}', style: t.titleMedium),
                 subtitle: Text(
                   '${shown(g.opening ?? 'No named opening')}, as ${g.white ? 'White' : 'Black'}. ${g.at.day}/${g.at.month}',
                   style: t.bodySmall, maxLines: 2, overflow: TextOverflow.ellipsis,
                 ),
-                trailing: Icon(Icons.chevron_right, color: l.soft),
+                trailing: g.result == 'won' ? Semantics(label: 'Won', child: const Crown(size: 28)) : Icon(Icons.chevron_right, color: l.soft),
                 onTap: () => Navigator.push(context, page(ReviewPage(game: g))),
               ),
             ),
           ),
+        const SizedBox(height: 26),
+        const KeepGames(),
       ]);
     },
   );
@@ -122,6 +129,13 @@ class _ReviewPageState extends State<ReviewPage> {
                         : 'Your winning chances: ${note.after.round()}%.',
                     style: t.bodyLarge,
                   ),
+                  if (note.verdict.isBad && WhyPage.can(pos, g.moves[_at], note.reply, note.after)) ...[
+                    const SizedBox(height: 10),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Btn('Show me why', () => Navigator.push(context, page<void>(WhyPage(from: pos, played: g.moves[_at], reply: note.reply, chance: note.after)))),
+                    ),
+                  ],
                 ] else
                   Text(
                     _at < g.moves.length ? '${_number(_at)} ${pos.san(g.moves[_at])}, their move' : '${resultWords(g)} after ${(g.moves.length + 1) ~/ 2} moves',
@@ -130,18 +144,11 @@ class _ReviewPageState extends State<ReviewPage> {
                 const SizedBox(height: 16),
                 Text(bad.isEmpty ? 'No big mistakes in this game.' : 'Turning points', style: t.titleMedium),
                 const SizedBox(height: 8),
-                Wrap(spacing: 8, runSpacing: 8, children: [
-                  for (final n in bad)
-                    ActionChip(
-                      backgroundColor: n.ply == _at ? l.ink : l.card,
-                      side: BorderSide(color: l.line),
-                      label: Text(
-                        '${_number(n.ply)} ${_line[n.ply].san(g.moves[n.ply])}',
-                        style: t.bodyMedium!.copyWith(color: n.ply == _at ? l.ground : l.bad, fontWeight: FontWeight.w600),
-                      ),
-                      onPressed: () => _go(n.ply),
-                    ),
-                ]),
+                Picks<MoveNote>(
+                  options: {for (final n in bad) n: '${_number(n.ply)} ${_line[n.ply].san(g.moves[n.ply])}'},
+                  chosen: (n) => n.ply == _at,
+                  onPick: (n) => _go(n.ply),
+                ),
               ]),
               foot: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                 IconButton(tooltip: 'Start', icon: const Icon(Icons.first_page), onPressed: _at == 0 ? null : () => _go(0)),

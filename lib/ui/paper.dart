@@ -253,8 +253,8 @@ class _MarchPainter extends CustomPainter {
         ..close();
       canvas.drawPath(step, p..color = last ? goldColor.withValues(alpha: done ? 1 : .55) : done ? redColor : l.line);
     }
-    if (v < .5) return;
-    final i = v - 1, f = i - i.floorToDouble(), x = (i + .5) * w;
+    // Not started: it waits on the first step.
+    final i = max(0.0, v - 1), f = i - i.floorToDouble(), x = (i + .5) * w;
     final y = top(i) + w * .06 - sin(pi * f) * pawn * .3;
     final box = Rect.fromLTWH(x - pawn / 2, y - pawn * .91, pawn, pawn);
     if (v > of - .02) {

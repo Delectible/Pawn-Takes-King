@@ -62,6 +62,17 @@ class Game extends ChangeNotifier {
   bool thinking = false, engineLost = false;
   String? result, how, opening;
   MoveNote? lastNote;
+
+  /// Mistakes taken back: they still become puzzles.
+  final List<MyPuzzle> takenBack = [];
+
+  /// "One of these is a trap": the one shown last, and how it went so far.
+  GamePath? lastTrap;
+  int trapsShown = 0, trapsSpotted = 0;
+
+  /// What they want, once asked: null while not asked or still looking.
+  GamePath? threat;
+  bool threatAsked = false, threatKnown = false;
   int _turn = 0;
   bool _gone = false;
   Future<void>? _analysis;
@@ -78,6 +89,11 @@ class Game extends ChangeNotifier {
       _push(m);
     }
     notes.addAll([for (final n in j['n'] as List<dynamic>) MoveNote.of(n as Json)].where((n) => n.ply < moves.length));
+    takenBack.addAll([for (final p in (j['t'] as List<dynamic>?) ?? const <dynamic>[]) MyPuzzle.of(p as Json)]);
+    if (j['x'] case [final int a, final int b]) {
+      trapsShown = a;
+      trapsSpotted = b;
+    }
     _asGood.addAll({for (final e in (j['g'] as Json).entries) int.parse(e.key): (e.value as List<dynamic>).cast<String>()});
     _next();
   }
@@ -95,6 +111,8 @@ class Game extends ChangeNotifier {
       : {
           'm': moves.join(' '), 'w': white, 'l': level, 'o': practise?.id, 'n': [for (final n in notes) n.json],
           'g': {for (final e in _asGood.entries) '${e.key}': e.value},
+          if (takenBack.isNotEmpty) 't': [for (final p in takenBack) p.json],
+          if (trapsShown > 0) 'x': [trapsShown, trapsSpotted],
         });
 
   void _tell() {
@@ -105,6 +123,7 @@ class Game extends ChangeNotifier {
     _turn++;
     paths = [];
     _lines = [];
+    _clearThreat();
     _checkOver();
     _save();
     if (!over) _analysis = yourTurn ? _findPaths(_turn) : _botMove(_turn);
@@ -118,7 +137,10 @@ class Game extends ChangeNotifier {
       if (turn != _turn || _gone) return;
       engineLost = false;
       _lines = found;
-      paths = pickPaths(pos, found);
+      final good = pickPaths(pos, found);
+      final trap = store.help == Help.trap && good.length > 1 ? await _findTrap(found) : null;
+      if (turn != _turn || _gone) return;
+      paths = trap == null ? good : ([...good.take(2), trap]..shuffle(_r));
     } catch (e) {
       debugPrint('engine: $e');
       if (turn == _turn) engineLost = true;
@@ -127,13 +149,61 @@ class Game extends ChangeNotifier {
     _tell();
   }
 
+  /// Looks at every move for one that tempts, then makes sure it's bad.
+  Future<GamePath?> _findTrap(List<Line> found) async {
+    final at = pos, turn = _turn;
+    final all = trapsIn(at, await engine.analyse(at.fen, ms: 500, lines: 40))..shuffle(_r);
+    for (final t in all.take(2)) {
+      if (turn != _turn || _gone) return null;
+      final reply = await engine.analyse(at.play(t.line.move).fen, ms: 350);
+      if (reply.isEmpty) continue;
+      if (winChance(found.first.cp) - winChance(-reply.first.cp) >= 12) return t;
+    }
+    return null;
+  }
+
+  void _clearThreat() {
+    threat = null;
+    threatAsked = threatKnown = false;
+  }
+
+  /// "What do they want?": their best move if you passed.
+  Future<void> askThreat() async {
+    if (!yourTurn || threatAsked) return;
+    threatAsked = true;
+    final turn = _turn;
+    _tell();
+    try {
+      if (!pos.isCheck) {
+        final theirs = pos.otherSide;
+        if (_lines.isEmpty) await _analysis;
+        if (turn != _turn || _gone) return;
+        final now = _lines.isEmpty ? 50.0 : 100 - winChance(_lines.first.cp);
+        final found = theirs.legal.isEmpty ? const <Line>[] : await engine.analyse(theirs.fen, ms: 500);
+        if (turn != _turn || _gone) return;
+        threat = threatIn(theirs, found, now);
+      }
+      threatKnown = true;
+    } catch (e) {
+      debugPrint('engine: $e');
+      if (turn == _turn) threatAsked = false;
+    }
+    _tell();
+  }
+
   Future<void> play(String uci) async {
     if (!yourTurn || !pos.isLegal(uci)) return;
     final before = pos, ply = moves.length, turn = ++_turn;
     var lines = _lines;
     final shown = store.showPaths ? paths : const <GamePath>[];
-    final searching = _lines.isEmpty && thinking;
+    final searching = thinking || (threatAsked && !threatKnown);
     lastNote = null;
+    lastTrap = shown.where((p) => p.trap).firstOrNull;
+    if (lastTrap case final t?) {
+      trapsShown++;
+      if (t.line.move != uci) trapsSpotted++;
+    }
+    _clearThreat();
     paths = [];
     _push(uci);
     _checkOver(record: false);
@@ -146,8 +216,10 @@ class Game extends ChangeNotifier {
       if (lines.isNotEmpty && turn == _turn && !_gone) {
         final hit = lines.where((l) => l.move == uci).firstOrNull;
         final int cp;
+        var answer = const <String>[];
         if (hit != null) {
           cp = hit.cp;
+          answer = hit.pv.skip(1).toList();
         } else if (pos.isMate) {
           cp = 10000;
         } else if (over) {
@@ -155,6 +227,7 @@ class Game extends ChangeNotifier {
         } else {
           final reply = await engine.analyse(pos.fen, ms: 400);
           cp = reply.isEmpty ? lines.first.cp : -reply.first.cp;
+          if (reply.isNotEmpty) answer = reply.first.pv;
         }
         if (turn != _turn || _gone) return;
         final i = shown.indexWhere((p) => p.line.move == uci);
@@ -162,7 +235,7 @@ class Game extends ChangeNotifier {
         final best = max(winChance(lines.first.cp), winChance(cp));
         lastNote = MoveNote(
           ply: ply, before: best, after: winChance(cp), best: lines.first.move, pv: lines.first.pv,
-          path: i < 0 ? null : 'ABC'[i],
+          path: i < 0 ? null : 'ABC'[i], reply: answer,
         );
         notes.add(lastNote!);
         _asGood[ply] = [for (final l in lines) if (best - winChance(l.cp) <= 4) l.move];
@@ -227,11 +300,22 @@ class Game extends ChangeNotifier {
     _next();
   }
 
+  /// The help on your turn was changed: look at the position again.
+  void lookAgain() {
+    if (!yourTurn || moves.length != line.length - 1) return;
+    engine.stop();
+    _next();
+  }
+
   /// Back to before your last move.
   void takeBack() {
     if (!canTakeBack) return;
     engine.stop();
     result = how = null;
+    for (final p in [for (final n in notes) if (n.ply >= moves.length - (pos.whiteToMove == white ? 2 : 1)) ?_puzzle(n)]) {
+      if (!takenBack.any((x) => x.fen == p.fen && x.played == p.played)) takenBack.add(p);
+    }
+    lastTrap = null;
     do {
       moves.removeLast();
       line.removeLast();
@@ -291,20 +375,31 @@ class Game extends ChangeNotifier {
     );
   }
 
-  /// Your real mistakes, where something clearly better was there.
+  /// Your real mistakes, where something clearly better was there: those of
+  /// the game, then those you took back.
   List<MyPuzzle> puzzlesFrom(String gameId) {
-    final out = <MyPuzzle>[];
-    for (final n in notes) {
-      final good = _asGood[n.ply] ?? [n.best];
-      // Lost anyway, or nearly any move would do: nothing to learn from.
-      if (n.drop < 12 || n.before < 20 || good.length > 3 || good.contains(moves[n.ply])) continue;
-      final p = line[n.ply];
-      out.add(MyPuzzle(
-        id: '$gameId-${n.ply}', fen: p.fen, accept: good, pv: n.pv, played: moves[n.ply],
-        phase: p.phaseAt(n.ply), opening: trainedFor(opening, white)?.id, due: store.now(),
-      ));
+    final out = [for (final n in notes) ?_puzzle(n)];
+    for (final p in takenBack) {
+      if (!out.any((x) => x.fen == p.fen && x.played == p.played)) out.add(p);
     }
-    return out;
+    return [
+      for (final (i, p) in out.indexed)
+        MyPuzzle(
+          id: '$gameId-$i', fen: p.fen, accept: p.accept, pv: p.pv, played: p.played, phase: p.phase,
+          opening: trainedFor(opening, white)?.id, due: store.now(), reply: p.reply, after: p.after,
+        ),
+    ];
+  }
+
+  MyPuzzle? _puzzle(MoveNote n) {
+    final good = _asGood[n.ply] ?? [n.best];
+    // Lost anyway, or nearly any move would do: nothing to learn from.
+    if (n.drop < 12 || n.before < 20 || good.length > 3 || good.contains(moves[n.ply])) return null;
+    final p = line[n.ply];
+    return MyPuzzle(
+      id: '', fen: p.fen, accept: good, pv: n.pv, played: moves[n.ply], phase: p.phaseAt(n.ply), due: store.now(),
+      reply: n.reply, after: n.after,
+    );
   }
 
   @override

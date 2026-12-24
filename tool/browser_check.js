@@ -1,83 +1,143 @@
-// Plays the built site in a real browser with the real engine, with pictures:
-//   node tool/serve.js & node tool/browser_check.js [url] [folder for pictures]
+// Plays the built site in a real browser with the real engine, with pictures
+// of every screen (one sheet a view, plus each picture):
+//   node tool/serve.js & node tool/browser_check.js [url] [folder] [view ...]
 const { chromium } = require('playwright'), fs = require('fs');
-const url = process.argv[2] || 'http://localhost:8123', out = process.argv[3] || '/tmp/shots';
+const [url = 'http://localhost:8123', out = '/tmp/shots', ...only] = process.argv.slice(2);
 fs.mkdirSync(out, { recursive: true });
-const views = { phone: { viewport: { width: 390, height: 844 }, hasTouch: true }, desktop: { viewport: { width: 1440, height: 900 } }, dark: { viewport: { width: 390, height: 844 }, hasTouch: true, colorScheme: 'dark' } };
+const sizes = { phone: [390, 844], sideways: [844, 390], desktop: [1280, 800] }, views = {};
+for (const c of ['light', 'dark']) for (const [n, [width, height]] of Object.entries(sizes)) {
+  if (!only.length || only.includes(`${n}-${c}`)) views[`${n}-${c}`] = { viewport: { width, height }, hasTouch: n !== 'desktop', colorScheme: c };
+}
 let failed = 0;
 (async () => {
   const b = await chromium.launch();
-  await Promise.all(Object.entries(views).map(async ([name, o]) => {
-    const p = await (await b.newContext(o)).newPage(), errors = [];
+  const one = async ([name, o]) => {
+    const p = await (await b.newContext(o)).newPage(), errors = [], pics = [];
+    const { width: w, height: h } = o.viewport;
     p.on('pageerror', e => errors.push(String(e)));
     p.on('console', m => m.type() === 'error' && errors.push(m.text()));
-    const shot = n => p.screenshot({ path: `${out}/${name}-${n}.png` });
-    const current = () => p.evaluate(() => JSON.parse(JSON.parse(localStorage.getItem('flutter.current') || 'null') || 'null'));
+    const shot = async n => { const d = await p.screenshot({ path: `${out}/${name}-${n}.png` }); pics.push([n, d]); };
+    const saved = k => p.evaluate(k => JSON.parse(JSON.parse(localStorage.getItem('flutter.' + k) || 'null') || 'null'), k);
+    const moves = async () => ((await saved('current'))?.m || '').split(' ').filter(Boolean).length;
     const until = async (f, what, ms = 25000) => {
-      for (const end = Date.now() + ms; Date.now() < end; await p.waitForTimeout(200)) { const v = await f(); if (v) return v; }
+      for (const end = Date.now() + ms; Date.now() < end; await p.waitForTimeout(150)) { const v = await f(); if (v) return v; }
       throw Error(`${name}: timed out: ${what}`);
     };
+    const ready = async () => {
+      await p.waitForSelector('html[data-app=on]', { state: 'attached', timeout: 40000 });
+      const same = await p.screenshot();
+      for (let i = 0; i < 40 && (await p.screenshot()).equals(same) && !(await p.$('flt-semantics-placeholder')); i++) await p.waitForTimeout(100);
+      await p.waitForTimeout(500);
+      // Names for everything on the canvas, as a screen reader gets them.
+      await p.evaluate(() => document.querySelector('flt-semantics-placeholder')?.click());
+      await p.waitForSelector('flt-semantics', { state: 'attached' });
+      await p.waitForTimeout(300);
+    };
+    // Finds something by its words; scrolls down for it when needed.
+    const find = (text, biggest) => p.evaluate(([t, h, biggest]) => {
+      const hits = [...document.querySelectorAll('flt-semantics')].filter(e => {
+        const own = e.getAttribute('aria-label') || [...e.childNodes].filter(n => n.nodeType === 3 || n.nodeName === 'SPAN').map(n => n.textContent).join('');
+        const r = e.getBoundingClientRect();
+        return own.split('\n').some(l => l.trim() === t) && r.width && r.top + r.height / 2 > 0 && r.top + r.height / 2 < h;
+      }).map(e => e.getBoundingClientRect());
+      const r = biggest ? hits.sort((a, b) => b.width - a.width)[0] : hits.pop();
+      return r ? [r.x + r.width / 2, r.y + r.height / 2] : null;
+    }, [text, h, biggest]);
+    const press = async (text, wait = 900, biggest = false) => {
+      let at = null;
+      for (let i = 0; i < 12 && !(at = await find(text, biggest)); i++) { await p.mouse.move(w * .7, h * .7); await p.mouse.wheel(0, i < 2 ? 0 : 220); await p.waitForTimeout(200); }
+      if (!at) throw Error(`${name}: no "${text}"`);
+      await p.mouse.click(...at);
+      await p.waitForTimeout(wait);
+    };
+    const back = () => press('Back', 700);
     try {
       await p.goto(url);
-      await p.waitForSelector('#loading', { state: 'detached', timeout: 40000 });
-      await p.waitForTimeout(700);
-      await shot('1-setup');
-      const { width: w, height: h } = o.viewport, wide = w > 900;
-      await p.mouse.click(wide ? 340 : w / 2, wide ? h - 55 : h - 64 - 35);
-      await until(current, 'game started');
-      await p.waitForTimeout(2200);
+      await shot('0-first');
+      await ready();
+      await shot('1-home');
+      await press('Play', 0, true); // the big one, not the tab
+      await until(() => saved('current').then(c => c || find('What do they want?')), 'game started');
+      await until(() => find('What do they want?'), 'the game page');
+      await p.waitForTimeout(2300);
       await shot('2-paths');
-      // The board: full width under a 48 px bar, or on the left when wide.
-      const side = wide ? 828 : w, pw = Math.min(420, w - side - 48), x0 = wide ? (w - side - 32 - pw - 12) / 2 + 16 : 0, y0 = wide ? 56 : 48;
-      const sq = s => [x0 + (s.charCodeAt(0) - 96.5) * side / 8, y0 + (8.5 - s[1]) * side / 8];
-      await p.mouse.click(...sq('e2')); await p.waitForTimeout(150);
-      await shot('3-picked');
+      // The board is the biggest square there is: ask its squares by name.
+      const board = () => p.evaluate(() => {
+        const e = [...document.querySelectorAll('flt-semantics')].filter(e => /^Chess board/.test(e.getAttribute('aria-label') || e.textContent)).pop(), r = e.getBoundingClientRect();
+        return [r.x, r.y, r.width];
+      });
+      let box = await board();
+      const sq = s => [box[0] + (s.charCodeAt(0) - 96.5) * box[2] / 8, box[1] + (8.5 - s[1]) * box[2] / 8];
+      const drag = async (a, z) => { await p.mouse.move(...sq(a)); await p.mouse.down(); for (const k of [.4, .8, 1]) { const [x, y] = sq(a), [u, v] = sq(z); await p.mouse.move(x + (u - x) * k, y + (v - y) * k); } await p.mouse.up(); };
+      await p.mouse.click(...sq('e2')); await p.waitForTimeout(200);
       await p.mouse.click(...sq('e4'));
-      await until(async () => (await current())?.m.split(' ').length === 2, 'the computer replied');
-      await p.waitForTimeout(2000);
-      await shot('4-reply');
-      // Open the first path.
-      await p.mouse.click(wide ? x0 + side + 120 : 100, wide ? 125 : 48 + side + 75);
-      await p.waitForTimeout(500);
-      await shot('5-path-open');
-      // Then a poor move, by dragging.
-      await p.mouse.move(...sq('g2')); await p.mouse.down(); await p.mouse.move(...sq('g3'), { steps: 4 }); await p.mouse.move(...sq('g4'), { steps: 4 }); await p.mouse.up();
-      await until(async () => (await current())?.m.split(' ').length === 4, 'the second reply');
+      await until(async () => await moves() === 2, 'the computer replied');
       await p.waitForTimeout(1800);
-      await shot('6-poor-move');
-      const c = await current();
-      // Resign, look back, solve the puzzle list, open the training pages.
-      await p.mouse.click(w - 29, 24); await p.waitForTimeout(500);
-      await shot('7-resign');
-      await p.getByRole('button', { name: 'Resign', exact: true }).last().click({ timeout: 3000 }).catch(() => p.mouse.click(w / 2 + (wide ? 215 : 95), h / 2 + 55));
-      await p.waitForTimeout(700);
+      await press('What do they want?', 1500);
+      await shot('3-threat');
+      await drag('f1', 'a6'); // gives the bishop away
+      await until(async () => await moves() === 4, 'the second reply');
+      await p.waitForTimeout(1800);
+      await shot('4-poor-move');
+      const c = await saved('current');
+      if (!c.n.some(n => n.p === 2 && n.r?.length)) throw Error(`${name}: the answer to Ba6 wasn't kept`);
+      if (await find('Show me why')) { await press('Show me why', 2600); await shot('5-why'); await back(); }
+      await press('Paths'); await shot('6-help');
+      await press('One of these is a trap', 3500); await shot('7-trap');
+      await press('Resign'); await press('Resign', 1300);
       await shot('8-end');
       console.log(name, 'ok', c.m, JSON.stringify(c.n.map(n => [n.p, n.b, n.a])), 'isolated', await p.evaluate(() => crossOriginIsolated));
       // A returning player: games, openings and a puzzle saved.
       await p.evaluate(() => {
         const put = (k, v) => localStorage.setItem('flutter.' + k, JSON.stringify(JSON.stringify(v))), at = Date.now();
         const fen = 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4';
-        put('you', { picked: ['italian', 'sicilian', 'qgd'], box: {}, due: {}, rating: 1100, solved: 14, tried: 20, seen: [], paths: true, level: 2 });
-        put('games', [{ id: '1', at, w: true, l: 1, m: 'e2e4 e7e5 d1h5 b8c6 f1c4 g8f6 h5h4 f8e7', r: 'lost', o: 'Italian Game', n: [{ p: 2, b: 55, a: 50, m: 'g1f3', v: ['g1f3'] }, { p: 6, b: 100, a: 48, m: 'h5f7', v: ['h5f7'] }] }]);
-        put('mine', [{ id: '1-6', f: fen, a: ['h5f7'], v: ['h5f7'], x: 'h5h4', h: 'opening', o: 'italian', b: 0, d: at }]);
+        const m = 'e2e4 e7e5 d1h5 b8c6 f1c4 g8f6 h5h4 f8e7';
+        put('you', { picked: ['italian', 'sicilian', 'qgd'], box: {}, due: {}, rating: 1100, solved: 16, tried: 20, seen: [], paths: true, level: 2 });
+        put('games', [{ id: '1', at, w: true, l: 1, m, r: 'lost', o: 'Italian Game', n: [{ p: 2, b: 55, a: 50, m: 'g1f3', v: ['g1f3'] }, { p: 6, b: 100, a: 48, m: 'h5f7', v: ['h5f7'], r: ['f8e7', 'h4g3', 'f6e4'] }] },
+          { id: '0', at: at - 864e5, w: false, l: 1, m: 'e2e4 c7c5', r: 'won', o: 'Sicilian Defense', n: [] }]);
+        put('mine', [{ id: '1-6', f: fen, a: ['h5f7'], v: ['h5f7'], x: 'h5h4', h: 'opening', o: 'italian', b: 0, d: at, r: ['f6h5', 'h4h5', 'd7d5'], c: 48 }]);
         put('current', null);
       });
       await p.reload();
-      await p.waitForSelector('#loading', { state: 'detached', timeout: 40000 });
-      await p.waitForTimeout(2500);
-      await shot('a-setup');
-      const tab = i => wide ? p.mouse.click(40, 40 + 76 * i) : p.mouse.click(w * (i + .5) / 3, h - 30);
-      await tab(2); await p.waitForTimeout(700); await shot('b-games');
-      await p.mouse.click(wide ? 700 : 150, wide ? 105 : 105); await p.waitForTimeout(900); await shot('c-review');
-      await p.mouse.click(28, 24); await p.waitForTimeout(500);
-      await tab(1); await p.waitForTimeout(700); await shot('d-train');
-      const left = wide ? 80 + (w - 80 - 680) / 2 : 16;
-      await p.mouse.click(left + 60, wide ? 172 : 172); await p.waitForTimeout(900); await shot('e-mine');
-      await p.mouse.click(28, 24); await p.waitForTimeout(500);
-      await p.mouse.click(left + 150, 330); await p.waitForTimeout(900); await shot('f-opening');
-    } catch (e) { failed = 1; console.log('FAIL', e.message); await shot('failed'); }
+      await ready();
+      await shot('a-home');
+      await press('Change'); await shot('b-choose'); await p.mouse.move(w * .7, h * .7); await p.mouse.wheel(0, 500); await p.waitForTimeout(400); await shot('c-choose-2'); await back();
+      await press('Games'); await shot('d-games');
+      await press('Lost against Casual'); await shot('e-review'); await back();
+      await press('Train'); await shot('f-train');
+      await press('Solve 1'); await shot('g-mine');
+      const mate = async (a, z) => { box = await board(); await drag(a, z); };
+      await mate('h5', 'f7'); await p.waitForTimeout(1500); await shot('g-solved');
+      await press('Finish'); await shot('g-finish'); await back();
+      await p.mouse.move(w * .7, h * .6); await p.mouse.wheel(0, 500); await p.waitForTimeout(400); await shot('h-train-2');
+      await press('Italian Game'); await shot('i-opening');
+      // A real threat, then a real trap (Blackburne: Nxe5 looks free).
+      for (const [help, m, n] of [['off', 'e2e4 e7e5 a2a3 f8c5 h2h3 d8h4', 'j-mate-threat'], ['trap', 'e2e4 e7e5 g1f3 b8c6 f1c4 c6d4', 'k-real-trap']]) {
+        await p.evaluate(([help, m]) => {
+          const get = k => JSON.parse(JSON.parse(localStorage.getItem('flutter.' + k))), put = (k, v) => localStorage.setItem('flutter.' + k, JSON.stringify(JSON.stringify(v)));
+          put('you', { ...get('you'), help });
+          put('current', { w: true, l: 1, m, n: [], g: {} });
+        }, [help, m]);
+        await p.reload(); await ready();
+        await press('Carry on', 3200);
+        if (help === 'off') { await press('What do they want?', 1500); if (!await find('They want Qxf2#. Checkmate.')) throw Error(`${name}: the mate wasn't named`); }
+        else if (!await find('One of these is a trap. Which?')) console.log(name, 'no trap found in time');
+        await shot(n);
+      }
+    } catch (e) {
+      failed = 1; console.log('FAIL', e.message); await shot('failed');
+      console.log(await p.evaluate(() => [...document.querySelectorAll('flt-semantics')].map(e => e.getAttribute('aria-label') || [...e.childNodes].filter(n => n.nodeType === 3 || n.nodeName === 'SPAN').map(n => n.textContent).join('')).filter(Boolean).join(' | ').slice(0, 900)));
+    }
     if (errors.length) { failed = 1; console.log(name, 'errors:', errors.slice(0, 5)); }
-  }));
+    const s = await b.newPage({ viewport: { width: w > 1000 ? 1960 : 1700, height: 600 } }), th = w > 1000 ? 400 : h > w ? 600 : 260;
+    await s.setContent('<body style="margin:0;background:#777;font:12px sans-serif">' + pics.map(([n, d]) => `<figure style="display:inline-block;margin:4px">${n}<br><img src="data:image/png;base64,${d.toString('base64')}" style="height:${th}px"></figure>`).join(''));
+    await s.waitForTimeout(300);
+    await s.screenshot({ path: `${out}/sheet-${name}.png`, fullPage: true });
+    await p.close(); await s.close();
+  };
+  // Three at a time: more, and the engine gets too little time.
+  const q = Object.entries(views);
+  await Promise.all([0, 1, 2].map(async () => { while (q.length) await one(q.shift()); }));
   await b.close();
   process.exit(failed);
 })();

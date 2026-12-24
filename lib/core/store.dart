@@ -12,14 +12,15 @@ typedef Json = Map<String, dynamic>;
 
 /// What one of your moves did to your winning chances.
 class MoveNote {
-  MoveNote({required this.ply, required this.before, required this.after, required this.best, required this.pv, this.path});
+  MoveNote({required this.ply, required this.before, required this.after, required this.best, required this.pv, this.path, this.reply = const []});
   MoveNote.of(Json j)
     : ply = j['p'] as int,
       before = (j['b'] as num).toDouble(),
       after = (j['a'] as num).toDouble(),
       best = j['m'] as String,
       pv = (j['v'] as List<dynamic>).cast<String>(),
-      path = j['w'] as String?;
+      path = j['w'] as String?,
+      reply = _moves(j['r']);
   final int ply;
   final double before, after;
   final String best;
@@ -27,13 +28,19 @@ class MoveNote {
 
   /// A, B or C when the move followed a shown path.
   final String? path;
+
+  /// How they answer it, best play: kept for mistakes (none before 0.2.0).
+  final List<String> reply;
   double get drop => max(0, before - after);
   Verdict get verdict => Verdict.of(drop);
   Json get json => {
     'p': ply, 'b': before.roundToDouble(), 'a': after.roundToDouble(), 'm': best, 'v': pv.take(8).toList(),
     if (path != null) 'w': path,
+    if (reply.isNotEmpty && verdict.isBad) 'r': reply.take(8).toList(),
   };
 }
+
+List<String> _moves(dynamic j) => j == null ? const [] : (j as List<dynamic>).cast<String>();
 
 class GameRecord {
   GameRecord({
@@ -79,7 +86,7 @@ Opening? trainedFor(String? name, bool white) {
 class MyPuzzle {
   MyPuzzle({
     required this.id, required this.fen, required this.accept, required this.pv, required this.played,
-    required this.phase, this.opening, this.box = 0, required this.due,
+    required this.phase, this.opening, this.box = 0, required this.due, this.reply = const [], this.after = 50,
   });
   MyPuzzle.of(Json j)
     : id = j['id'] as String,
@@ -90,9 +97,15 @@ class MyPuzzle {
       phase = Phase.values.byName(j['h'] as String),
       opening = j['o'] as String?,
       box = j['b'] as int,
-      due = DateTime.fromMillisecondsSinceEpoch(j['d'] as int);
+      due = DateTime.fromMillisecondsSinceEpoch(j['d'] as int),
+      reply = _moves(j['r']),
+      after = (j['c'] as num?)?.toDouble() ?? 50;
   final String id, fen, played;
   final List<String> accept, pv;
+
+  /// What punished the move you played, and your chances after it.
+  final List<String> reply;
+  final double after;
   final Phase phase;
   final String? opening;
   int box;
@@ -100,8 +113,18 @@ class MyPuzzle {
   Json get json => {
     'id': id, 'f': fen, 'a': accept, 'v': pv, 'x': played, 'h': phase.name, 'o': opening, 'b': box,
     'd': due.millisecondsSinceEpoch,
+    if (reply.isNotEmpty) 'r': reply.take(8).toList(),
+    if (reply.isNotEmpty) 'c': after.roundToDouble(),
   };
 }
+
+/// What the board tells you on your turn.
+enum Help { paths, trap, off }
+
+/// Six squares from the second rank to the last: solved puzzles move the
+/// pawn, and each sixth one crowns it.
+({int rank, int crowns}) marchOf(int solved) =>
+    (rank: solved > 0 && solved % 6 == 0 ? 8 : 2 + solved % 6, crowns: solved ~/ 6);
 
 /// Days until something solved comes back; a miss starts over.
 const gaps = [0, 1, 3, 7, 16, 35, 90];
@@ -121,7 +144,8 @@ class Store extends ChangeNotifier {
   Map<String, int> drillBox = {}, drillDue = {};
   int rating = 900, solved = 0, tried = 0;
   List<String> seen = [];
-  bool showPaths = true;
+  Help help = Help.paths;
+  bool get showPaths => help != Help.off;
   int level = 1;
   Json? current;
 
@@ -151,7 +175,8 @@ class Store extends ChangeNotifier {
       solved = y['solved'] as int;
       tried = y['tried'] as int;
       seen = (y['seen'] as List<dynamic>).cast<String>();
-      showPaths = y['paths'] as bool;
+      // Before 0.2.0 there was only 'paths': shown or not.
+      help = Help.values.asNameMap()[y['help']] ?? ((y['paths'] as bool) ? Help.paths : Help.off);
       level = y['level'] as int;
     });
   }
@@ -159,12 +184,93 @@ class Store extends ChangeNotifier {
   void _put(String k, Object? v) => _p.setString(k, jsonEncode(v));
 
   void saveYou() {
-    _put('you', {
-      'picked': picked.toList(), 'box': drillBox, 'due': drillDue, 'rating': rating, 'solved': solved,
-      'tried': tried, 'seen': seen, 'paths': showPaths, 'level': level,
-    });
+    _put('you', _you);
     notifyListeners();
   }
+
+  Json get _you => {
+    'picked': picked.toList(), 'box': drillBox, 'due': drillDue, 'rating': rating, 'solved': solved,
+    'tried': tried, 'seen': seen, 'paths': showPaths, 'help': help.name, 'level': level,
+  };
+
+  /// Everything in one file, to keep or take to another device.
+  String backup() => jsonEncode({
+    'app': 'pawn-takes-king', 'version': 1, 'saved': now().millisecondsSinceEpoch,
+    'games': [for (final g in games) g.json], 'mine': [for (final p in mine) p.json], 'you': _you,
+  });
+
+  /// Joins a file from [backup] with what's here: nothing here is lost, and
+  /// the same file twice changes nothing. Returns the games and puzzles that
+  /// were new. A file that isn't ours throws a [FormatException] and changes
+  /// nothing.
+  ({int games, int puzzles}) restore(String file) {
+    final List<GameRecord> g;
+    final List<MyPuzzle> m;
+    final Json y;
+    final Set<String> picks;
+    final Map<String, int> box, due;
+    final List<String> saw;
+    final int r, s, t;
+    try {
+      final j = jsonDecode(file) as Json;
+      if (j['app'] != 'pawn-takes-king') throw const FormatException();
+      g = [for (final x in j['games'] as List<dynamic>) GameRecord.of(x as Json)];
+      m = [for (final x in j['mine'] as List<dynamic>) MyPuzzle.of(x as Json)];
+      // Moves are played on a board later: check them now.
+      final here = {for (final x in games) x.id};
+      for (final x in g.where((x) => !here.contains(x.id))) {
+        x.moves.fold(Pos.start(), (Pos p, u) => p.play(u));
+        if (x.level < 0 || x.level > 6) throw const FormatException();
+      }
+      for (final x in m) {
+        final p = Pos(x.fen);
+        if (x.accept.isEmpty || ![...x.accept, x.played].every(p.isLegal) || x.box < 0 || x.box >= gaps.length) throw const FormatException();
+      }
+      y = j['you'] as Json;
+      picks = {for (final o in y['picked'] as List<dynamic>) o as String};
+      box = Map<String, int>.from(y['box'] as Json);
+      due = Map<String, int>.from(y['due'] as Json);
+      saw = List<String>.from(y['seen'] as List<dynamic>);
+      (r, s, t) = (y['rating'] as int, y['solved'] as int, y['tried'] as int);
+    } catch (_) {
+      throw const FormatException('Not a file from Pawn Takes King');
+    }
+    final haveGames = {for (final x in games) x.id}, haveMine = {for (final x in mine) x.id: x};
+    final newGames = g.where((x) => !haveGames.contains(x.id)).toList(), newMine = m.where((x) => !haveMine.containsKey(x.id)).toList();
+    games = ([...games, ...newGames]..sort((a, b) => b.at.compareTo(a.at))).take(200).toList();
+    for (final x in m) {
+      final h = haveMine[x.id];
+      // The side that trained it last knows best.
+      if (h != null && x.due.isAfter(h.due)) {
+        h
+          ..box = x.box
+          ..due = x.due;
+      }
+    }
+    mine = [...mine, ...newMine].take(400).toList();
+    picked = {...picked, ...picks};
+    for (final k in due.keys) {
+      if ((drillDue[k] ?? 0) < due[k]!) {
+        drillDue[k] = due[k]!;
+        drillBox[k] = (box[k] ?? 0).clamp(0, gaps.length - 1);
+      }
+    }
+    if (t > tried) {
+      rating = r.clamp(400, 2600);
+      solved = max(solved, s);
+      tried = t;
+    }
+    seen = {...seen, ...saw}.take(1500).toList();
+    _put('games', [for (final g in games) g.json]);
+    _put('mine', [for (final p in mine) p.json]);
+    saveYou();
+    return (games: newGames.length, puzzles: newMine.length);
+  }
+
+  /// How far an opening's lines are up the board, 0 to 8: a line counts in
+  /// full once it has come back right three times.
+  int rankOfOpening(Opening o) =>
+      (o.drills.fold(0, (a, d) => a + min(3, drillBox['${o.id}/${d.name}'] ?? 0)) * 8 / (3 * o.drills.length)).floor();
 
   void saveCurrent(Json? j) => _put('current', current = j);
 

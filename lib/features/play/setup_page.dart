@@ -10,6 +10,7 @@ import '../../ui/paper.dart';
 import '../../ui/scene.dart';
 import '../train/exercise_page.dart';
 import 'game.dart';
+import 'help_picker.dart';
 import 'play_page.dart';
 
 /// Your opponents climb like the pieces do.
@@ -81,7 +82,7 @@ class _SetupPageState extends State<SetupPage> {
             if (mounted) setState(() {});
           },
           child: Row(children: [
-            PieceIcon(levelPieces[next], size: 50),
+            Portrait(next, size: 52),
             const SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -105,6 +106,16 @@ class _SetupPageState extends State<SetupPage> {
           ),
         ]),
       ]);
+      final march = marchOf(s.solved), left = march.rank == 8 ? 6 : 8 - march.rank;
+      final progress = Sheet(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+        onTap: widget.onTrain,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(march.rank == 8 ? 'Your pawn is crowned' : left == 1 ? 'One puzzle to a crown' : '$left puzzles to a crown', style: t.titleLarge),
+          const SizedBox(height: 10),
+          March(march.rank, height: 104),
+        ]),
+      );
       return Stack(fit: StackFit.expand, children: [
         Scene(key: _scene, shape: shape),
         if (shape.wide)
@@ -113,7 +124,13 @@ class _SetupPageState extends State<SetupPage> {
             child: Center(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-                child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 440), child: actions),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 440),
+                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    actions,
+                    if (shape.h > 620) ...[const SizedBox(height: 28), progress],
+                  ]),
+                ),
               ),
             ),
           )
@@ -127,6 +144,27 @@ class _SetupPageState extends State<SetupPage> {
   );
 
   void _train() => Navigator.push(context, page<void>(ExercisePage.mine(s.due.take(10).toList())));
+}
+
+/// An opponent on a square of the board.
+class Portrait extends StatelessWidget {
+  const Portrait(this.level, {super.key, this.size = 48});
+  final int level;
+  final double size;
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: context.look.dark,
+    child: SizedBox.square(
+      dimension: size,
+      child: level == 6
+          // The master brings the queen.
+          ? Stack(children: [
+              Positioned(left: -size * .08, child: PieceIcon('q', size: size * .86)),
+              Positioned(right: -size * .06, bottom: 0, child: PieceIcon('k', size: size * .86)),
+            ])
+          : Center(child: PieceIcon(levelPieces[level], size: size * .92)),
+    ),
+  );
 }
 
 /// Who you play, which side, and what you want to practise.
@@ -168,8 +206,12 @@ class _ChooseGameState extends State<ChooseGame> {
                   ..side = x
                   ..practise = null),
               ),
+              const SizedBox(height: 24),
+              Text('On your turn', style: t.titleLarge),
+              const SizedBox(height: 10),
+              const HelpPicker(),
               if (yours.isNotEmpty) ...[
-                const SizedBox(height: 24),
+                const SizedBox(height: 18),
                 Text('Practise an opening', style: t.titleLarge),
                 const SizedBox(height: 4),
                 Text('The computer plays into it.', style: t.bodySmall),
@@ -213,7 +255,7 @@ class _Opponent extends StatelessWidget {
       // Each stands a step further in: a staircase up to the king.
       padding: EdgeInsets.fromLTRB(8.0 + i * 9, 5, 14, 5),
       child: Row(children: [
-        PieceIcon(levelPieces[i], size: 40 + i * 1.5, shadow: !chosen),
+        Portrait(i, size: 46),
         const SizedBox(width: 10),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

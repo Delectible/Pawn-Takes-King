@@ -21,5 +21,5 @@ Needs Flutter 3.47.8, and Node for the engine test. How it works:
 [Stockfish](https://stockfishchess.org) 19 through
 [stockfish.js](https://github.com/nmrugg/stockfish.js) (GPL-3.0, `web/engine`) ·
 puzzles and opening names from [Lichess](https://database.lichess.org) (CC0) ·
-[Chessnut pieces](https://github.com/LexLuengas/chessnut-pieces) (Apache 2.0) ·
-[Gabarito](https://fonts.google.com/specimen/Gabarito) (OFL) · Flutter
+[Gabarito](https://fonts.google.com/specimen/Gabarito) and
+[Londrina Solid](https://fonts.google.com/specimen/Londrina+Solid) (OFL) · Flutter

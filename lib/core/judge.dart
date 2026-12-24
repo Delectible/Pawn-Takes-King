@@ -48,7 +48,7 @@ String score(int cp, int? mate) {
 
 /// A way forward worth showing: the engine's line, and what it's for.
 class GamePath {
-  GamePath(this.line, this.san, this.aim, this.why, this.plan);
+  GamePath(this.line, this.san, this.aim, this.why, this.plan, {this.trap = false});
   final Line line;
 
   /// The first move, as written.
@@ -60,9 +60,57 @@ class GamePath {
 
   /// Our next own moves on this path, as written.
   final List<String> plan;
+
+  /// The one that only looks good ("One of these is a trap").
+  final bool trap;
 }
 
 enum Aim { mate, win, attack, trade, safety, develop, centre, push, improve }
+
+/// Centipawns behind a winning chance: [winChance] backwards.
+int cpOf(double chance) => (log(100 / chance.clamp(.1, 99.9) - 1) / -0.00368208).round();
+
+/// What's wrong with a move: their answer [reply] to it, from the position
+/// [after] the move, in which you're left with [chance]. Null when there's
+/// too little to show.
+({String san, String why})? punishment(Pos after, List<String> reply, double chance) {
+  if (reply.isEmpty || !after.isLegal(reply.first)) return null;
+  final e = explain(after, Line(cp: cpOf(100 - chance), pv: reply, depth: 0));
+  var p = after, n = 0;
+  for (final u in reply) {
+    if (!p.isLegal(u)) break;
+    p = p.play(u);
+    n++;
+  }
+  if (e.aim != Aim.mate && n < 2) return null;
+  final mated = p.isMate && p.whiteToMove != after.whiteToMove;
+  return (san: e.san, why: mated && n > 1 ? 'It ends in checkmate.' : e.why);
+}
+
+/// What they'd do if it were their turn, when that's worth knowing: null
+/// means nothing urgent. [now] is their winning chance as things stand.
+GamePath? threatIn(Pos theirs, List<Line> lines, double now) {
+  final best = lines.where((l) => l.pv.isNotEmpty && theirs.isLegal(l.move)).firstOrNull;
+  if (best == null) return null;
+  final e = explain(theirs, best);
+  final gain = winChance(best.cp) - now;
+  return e.aim == Aim.mate || gain >= 12 || (e.aim == Aim.win && gain >= 6) ? e : null;
+}
+
+/// A move that looks good and costs a lot: a capture, a check or an attack
+/// that loses between 12 and 60 points of winning chance. Its reason has to be
+/// true and may not promise material.
+List<GamePath> trapsIn(Pos pos, List<Line> lines) {
+  final ok = [for (final l in lines) if (l.pv.length > 1 && pos.isLegal(l.move)) l];
+  if (ok.isEmpty) return [];
+  final best = winChance(ok.first.cp);
+  return [
+    for (final l in ok)
+      if (best - winChance(l.cp) case final d when d >= 12 && d <= 60)
+        if (explain(pos, l) case final e when e.aim == Aim.attack || e.aim == Aim.trade || (pos.move(l.move)!.captured != null && e.aim != Aim.win && e.aim != Aim.mate))
+          GamePath(e.line, e.san, e.aim, e.why, e.plan, trap: true),
+  ];
+}
 
 /// Two or three paths out of the engine's [lines]: always the best one, then
 /// others nearly as good (never more than [slack] points of winning chance

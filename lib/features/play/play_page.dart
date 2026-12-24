@@ -13,6 +13,8 @@ import '../../ui/paper.dart';
 import '../games/review_page.dart';
 import '../train/exercise_page.dart';
 import 'game.dart';
+import 'help_picker.dart';
+import 'why_page.dart';
 
 class PlayPage extends StatefulWidget {
   const PlayPage({super.key, required this.white, required this.level, this.practise, this.resume});
@@ -95,6 +97,28 @@ class _PlayPageState extends State<PlayPage> {
     });
   }
 
+  Future<void> _choosePaths() async {
+    final had = store.help;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: 560),
+      builder: (c) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 22, 16, 20),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('On your turn', style: c.type.headlineLarge),
+            const SizedBox(height: 14),
+            HelpPicker(onPick: () => Navigator.pop(c)),
+          ]),
+        ),
+      ),
+    );
+    if (!mounted || had == store.help) return;
+    setState(() => _peek = false);
+    _game!.lookAgain();
+  }
+
   Future<void> _resign() async {
     final sure = await showDialog<bool>(
       context: context,
@@ -134,6 +158,8 @@ class _PlayPageState extends State<PlayPage> {
         trails.add(Trail(p.line.move, Look.paths[i], badge: 'ABC'[i]));
       }
     }
+    // What they want, on top of your own ways.
+    if (g.threat case final x? when _step == null) trails.add(Trail(x.line.move, inkTrail, weight: .8));
 
     return Scaffold(
       appBar: AppBar(
@@ -160,12 +186,17 @@ class _PlayPageState extends State<PlayPage> {
               const SizedBox(height: 8),
               if (g.yourTurn) ...[
                 if (!show)
-                  Text('Think first: what does your opponent want, and what can you attack?', style: context.type.bodyMedium)
+                  Align(alignment: Alignment.centerLeft, child: Btn('Show me the paths once', () => setState(() => _peek = true), quiet: true))
                 else if (paths.isEmpty && !g.engineLost)
                   Text('Looking for good paths…', style: context.type.bodySmall)
-                else
+                else ...[
+                  if (store.help == Help.trap) Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(paths.any((p) => p.trap) ? 'One of these is a trap. Which?' : 'No trap this time.', style: context.type.titleLarge),
+                  ),
                   for (final (i, p) in paths.indexed) _PathRow(
                     index: i, color: Look.paths[i], word: context.look.words[i], path: p, open: open == i, watching: open == i && _step != null,
+                    secret: paths.any((p) => p.trap),
                     onTap: () => setState(() {
                       _stopWalk();
                       _open = open == i ? null : i;
@@ -173,27 +204,16 @@ class _PlayPageState extends State<PlayPage> {
                     onWatch: () => open == i && _step != null ? setState(_stopWalk) : _watch(p),
                     onPlay: () => g.play(p.line.move),
                   ),
+                ],
               ],
             ],
           ]),
           foot: g.over
               ? null
               : Row(children: [
-                  Expanded(
-                    child: Btn(
-                      store.showPaths ? 'Hide paths' : 'Always show paths',
-                      () => setState(() {
-                        store.showPaths = !store.showPaths;
-                        _peek = false;
-                        store.saveYou();
-                      }),
-                      quiet: true,
-                    ),
-                  ),
-                  if (!store.showPaths) ...[
-                    const SizedBox(width: 8),
-                    Expanded(child: Btn('Show me once', _peek || !g.yourTurn ? null : () => setState(() => _peek = true))),
-                  ],
+                  Expanded(flex: 3, child: Btn('What do they want?', g.yourTurn && !g.threatAsked ? g.askThreat : null, quiet: true)),
+                  const SizedBox(width: 8),
+                  Expanded(flex: 2, child: Btn('Paths', _choosePaths, quiet: true)),
                 ]),
         ),
       ),
@@ -211,46 +231,88 @@ class _PlayPageState extends State<PlayPage> {
         Btn('Try again', g.retry),
       ]);
     }
-    final n = g.lastNote, first = store.games.isEmpty && g.moves.length < 2;
+    if (g.threatAsked && g.yourTurn) {
+      final x = g.threat;
+      return Row(children: [
+        Guide(mood: !g.threatKnown ? Mood.thinking : x == null ? Mood.calm : Mood.worried, beat: g.threatKnown, size: 52),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text.rich(
+            !g.threatKnown
+                ? const TextSpan(text: 'Looking through their eyes…')
+                : g.pos.isCheck
+                ? const TextSpan(text: 'Your king is in check. That comes first.')
+                : x == null
+                ? const TextSpan(text: 'Nothing urgent. Follow your own plan.')
+                : TextSpan(children: [
+                    TextSpan(text: 'They want ${x.san}. ', style: t.titleMedium!.copyWith(color: l.bad)),
+                    TextSpan(text: x.why),
+                  ]),
+            style: t.bodyLarge,
+          ),
+        ),
+      ]);
+    }
+    final n = g.lastNote, first = store.games.isEmpty && g.moves.length < 2, trap = g.lastTrap;
     final mood = n == null
         ? g.thinking && !g.yourTurn ? Mood.thinking : Mood.calm
         : n.verdict.isBad ? Mood.worried : n.verdict == Verdict.best ? Mood.proud : n.verdict == Verdict.good ? Mood.happy : Mood.calm;
     final Widget words;
+    var why = false;
     if (n == null) {
       words = Text(
-        !g.yourTurn ? g.thinking ? 'Checking…' : '' : first ? 'You start. Tap a path to see where it leads, or move any piece.' : 'Your move',
+        !g.yourTurn ? g.thinking ? 'Checking…' : ''
+            : first ? store.showPaths ? 'You start. Tap a path to see where it leads, or move any piece.' : 'You start. Tap a piece, then a square.'
+            : store.showPaths ? 'Your move' : 'Your move. What does your opponent want?',
         style: first && g.yourTurn ? t.bodyLarge : t.titleMedium,
       );
     } else {
-      final p = g.line[n.ply], san = p.san(g.moves[n.ply]);
+      final p = g.line[n.ply], move = g.moves[n.ply], san = p.san(move);
+      why = n.verdict.isBad && WhyPage.can(p, move, n.reply, n.after);
       words = Text.rich(TextSpan(children: [
         TextSpan(text: '$san: ${n.verdict.label.toLowerCase()}. ', style: t.titleMedium!.copyWith(color: l.verdict(n.verdict))),
+        if (trap != null) TextSpan(text: trap.line.move == move ? 'That was the trap. ' : 'You saw through the trap, ${trap.san}. '),
         TextSpan(
           text: n.verdict.index >= Verdict.slip.index
               ? '${p.san(n.best)} was stronger.'
               : g.yourTurn ? 'Your move.' : 'They’re thinking.',
-          style: t.bodyMedium,
         ),
-      ]));
+      ], style: t.bodyMedium));
     }
-    return Row(children: [
+    final said = Row(children: [
       Guide(mood: mood, beat: n?.ply, size: 52),
       const SizedBox(width: 6),
       Expanded(child: words),
-      if (n != null && n.verdict.isBad && g.yourTurn) ...[const SizedBox(width: 8), Btn('Take back', g.takeBack, quiet: true)],
+    ]);
+    if (n == null || !n.verdict.isBad || !g.yourTurn) return said;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      said,
+      const SizedBox(height: 6),
+      Row(children: [
+        if (why) ...[
+          Expanded(
+            child: Btn('Show me why', () => Navigator.push(context, page<void>(WhyPage(from: g.line[n.ply], played: g.moves[n.ply], reply: n.reply, chance: n.after)))),
+          ),
+          const SizedBox(width: 8),
+        ],
+        Expanded(child: Btn('Take back', g.takeBack, quiet: true)),
+      ]),
     ]);
   }
 }
 
 class _PathRow extends StatelessWidget {
   const _PathRow({
-    required this.index, required this.color, required this.word, required this.path, required this.open, required this.watching,
+    required this.index, required this.color, required this.word, required this.path, required this.open, required this.watching, this.secret = false,
     required this.onTap, required this.onWatch, required this.onPlay,
   });
   final int index;
   final Color color, word;
   final GamePath path;
   final bool open, watching;
+
+  /// One of the paths is a trap: don't give it away.
+  final bool secret;
   final VoidCallback onTap, onWatch, onPlay;
 
   @override
@@ -276,7 +338,7 @@ class _PathRow extends StatelessWidget {
                     Row(children: [
                       Text(path.san, style: t.titleMedium!.copyWith(color: word)),
                       const Spacer(),
-                      Text('${standing(path.line.cp, path.line.mate)}  ${path.line.mate == null ? score(path.line.cp, null) : ''}', style: t.bodySmall),
+                      if (!secret) Text('${standing(path.line.cp, path.line.mate)}  ${path.line.mate == null ? score(path.line.cp, null) : ''}', style: t.bodySmall),
                     ]),
                     Text(path.why, style: t.bodyMedium),
                   ]),
@@ -284,11 +346,10 @@ class _PathRow extends StatelessWidget {
               ]),
               if (open) ...[
                 const SizedBox(height: 6),
-                if (plan.isNotEmpty) Text('If they answer as expected: ${plan.join(', then ')}.', style: t.bodyMedium),
+                if (plan.isNotEmpty && !secret) Text('If they answer as expected: ${plan.join(', then ')}.', style: t.bodyMedium),
                 const SizedBox(height: 8),
                 Row(children: [
-                  Expanded(child: Btn(watching ? 'Stop' : 'Watch it', onWatch, quiet: true)),
-                  const SizedBox(width: 8),
+                  if (!secret) ...[Expanded(child: Btn(watching ? 'Stop' : 'Watch it', onWatch, quiet: true)), const SizedBox(width: 8)],
                   Expanded(child: Btn('Play ${path.san}', onPlay, color: color)),
                 ]),
               ],
@@ -315,17 +376,21 @@ class _End extends StatelessWidget {
         if (game.result == 'won') const Crown(size: 48),
       ]),
       const SizedBox(height: 4),
-      Text('${game.how}. ${n == 0 ? 'No big mistakes to train on.' : n == 1 ? 'One new puzzle from this game.' : '$n new puzzles from this game.'}', style: t.bodyLarge),
+      Text('${game.how}. ${n == 0 ? game.notes.any((n) => n.verdict.isBad) ? 'Look back to see what went wrong.' : 'No big mistakes.' : n == 1 ? 'One new puzzle from this game.' : '$n new puzzles from this game.'}', style: t.bodyLarge),
+      if (game.trapsShown > 0) ...[
+        const SizedBox(height: 4),
+        Text('You saw through ${game.trapsSpotted} of ${game.trapsShown} traps.', style: t.bodyLarge),
+      ],
       const SizedBox(height: 14),
       if (n > 0) ...[
-        Btn('Solve ${n == 1 ? 'it' : 'them'} now', () => Navigator.pushReplacement(context, page(ExercisePage.mine(Store.it.mine.take(n).toList())))),
+        Btn('Solve ${n == 1 ? 'it' : 'them'} now', () => Navigator.pushReplacement(context, page(ExercisePage.mine(Store.it.mine.take(n).toList()))), color: Look.red),
         const SizedBox(height: 8),
       ],
       if (rec != null) ...[
         Btn('Look back at the game', () => Navigator.pushReplacement(context, page(ReviewPage(game: rec))), quiet: true),
         const SizedBox(height: 8),
       ],
-      Btn('Play again', () => Navigator.pushReplacement(context, page(PlayPage(white: !game.white, level: game.level, practise: null))), quiet: true),
+      Btn('Play again', () => Navigator.pushReplacement(context, page(PlayPage(white: game.practise?.white ?? !game.white, level: game.level, practise: game.practise))), quiet: true),
     ]);
   }
 }

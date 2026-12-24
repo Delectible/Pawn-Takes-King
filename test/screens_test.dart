@@ -8,6 +8,7 @@ import 'package:pawn_takes_king/core/puzzles.dart';
 import 'package:pawn_takes_king/core/repertoire.dart';
 import 'package:pawn_takes_king/core/rules.dart';
 import 'package:pawn_takes_king/core/store.dart';
+import 'package:pawn_takes_king/features/play/why_page.dart';
 import 'package:pawn_takes_king/features/train/exercise_page.dart';
 import 'package:pawn_takes_king/features/train/train_page.dart';
 import 'package:pawn_takes_king/main.dart' as app;
@@ -124,4 +125,54 @@ void main() {
       await t.pumpAndSettle();
     }
   });
+
+  testWidgets('with less motion asked for, everything still works, at once', (t) async {
+    t.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await open(t, sizes['phone']!);
+    await t.tap(find.widgetWithText(Btn, 'Play'));
+    for (var i = 0; i < 4; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byType(Board), findsOneWidget);
+    await tapSquare(t, 'e2');
+    await tapSquare(t, 'e4');
+    for (var i = 0; i < 6; i++) {
+      await t.pump(const Duration(milliseconds: 300));
+    }
+    expect(Store.it.current!['m'], startsWith('e2e4 '));
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  for (final e in sizes.entries) {
+    testWidgets('why a move was bad, and the help sheet, fit: ${e.key}', (t) async {
+      await open(t, e.value);
+      final from = uciLine('f3 e5').fold(Pos.start(), (Pos p, m) => p.play(m));
+      final nav = t.state<NavigatorState>(find.byType(Navigator).first);
+      nav.push(MaterialPageRoute<void>(builder: (_) => WhyPage(from: from, played: 'g2g4', reply: const ['d8h4'], chance: 0))).ignore();
+      await t.pump();
+      await t.pump(const Duration(seconds: 3));
+      await t.pump(const Duration(seconds: 3));
+      expect(find.text('They answer Qh4#.'), findsOneWidget);
+      expect(find.text('Checkmate.'), findsOneWidget);
+      nav.pop();
+      await t.pumpAndSettle();
+      await t.tap(find.widgetWithText(Btn, 'Play'));
+      for (var i = 0; i < 6; i++) {
+        await t.pump(const Duration(milliseconds: 300));
+      }
+      await t.tap(find.widgetWithText(Btn, 'Paths'));
+      await t.pump(const Duration(milliseconds: 500));
+      await t.ensureVisible(find.text('On my own'));
+      await t.pump(const Duration(milliseconds: 300));
+      await t.tap(find.text('On my own'));
+      await t.pump(const Duration(milliseconds: 500));
+      await t.pump(const Duration(milliseconds: 500));
+      expect(find.byType(PathBadge), findsNothing);
+      expect(Store.it.help, Help.off);
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 5));
+    });
+  }
 }

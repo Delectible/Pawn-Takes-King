@@ -7,7 +7,10 @@ import '../../core/repertoire.dart';
 import '../../core/rules.dart';
 import '../../core/store.dart';
 import '../../ui/board.dart';
+import '../../main.dart';
 import '../../ui/look.dart';
+import '../../ui/paper.dart';
+import '../play/why_page.dart';
 
 /// One thing to solve or play through: a puzzle from your game, one from the
 /// pack, or an opening line.
@@ -27,6 +30,9 @@ class Exercise {
       fen = Pos.start().fen, moves = d.moves, accept = const [], youStart = o.white,
       title = '${o.name}: ${d.name}',
       after = d.idea;
+
+  /// Rank of the pawn this one moves: your puzzles, or the opening's lines.
+  int rank(Store s) => drillKey == null ? marchOf(s.solved).rank : s.rankOfOpening(openingById(drillKey!.split('/').first)!);
 
   final MyPuzzle? mine;
   final PackPuzzle? pack;
@@ -173,6 +179,10 @@ class _ExercisePageState extends State<ExercisePage> {
             trails: [if (_hint >= 2 && want != null) Trail(want, Look.paths[0])],
           ),
           panel: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Guide(mood: _done ? _missed ? Mood.calm : Mood.proud : _wrong != null ? Mood.worried : Mood.thinking, beat: '$_i $_done $_wrong', size: 58),
+              const SizedBox(width: 8),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             if (_done) ...[
               Text(_missed ? 'Got there' : _x.drillKey != null ? 'Line learnt' : 'Solved', style: t.titleLarge!.copyWith(color: _missed ? l.words[1] : l.good)),
               const SizedBox(height: 6),
@@ -191,9 +201,17 @@ class _ExercisePageState extends State<ExercisePage> {
               Text(prompt, style: t.titleLarge),
               if (_say != null) ...[const SizedBox(height: 8), Text(_say!, style: t.bodyLarge!.copyWith(color: _x.drillKey == null ? l.bad : l.ink))],
             ],
+              ])),
+            ]),
+            if (_x.mine case final p? when _done && WhyPage.can(Pos(p.fen), p.played, p.reply, p.after)) ...[
+              const SizedBox(height: 10),
+              Btn('Why ${Pos(p.fen).san(p.played)} was bad', () => Navigator.push(context, page<void>(WhyPage(from: Pos(p.fen), played: p.played, reply: p.reply, chance: p.after))), quiet: true),
+            ],
+            const SizedBox(height: 16),
+            March(_x.rank(Store.it), height: 88),
           ]),
           foot: _done
-              ? Btn(_i + 1 < widget.items.length ? 'Next' : 'Finish', _next, wide: true)
+              ? Btn(_i + 1 < widget.items.length ? 'Next' : 'Finish', _next, wide: true, color: Look.red)
               : Btn(_hint == 0 ? 'Give me a hint' : 'Show the move', _yours && _hint < 2 ? _showHint : null, quiet: true, wide: true),
         ),
       ),
@@ -214,10 +232,12 @@ class _ExercisePageState extends State<ExercisePage> {
   Widget _summary(BuildContext context) => Scaffold(
     appBar: AppBar(backgroundColor: Colors.transparent),
     body: PageColumn(width: 480, children: [
+      Align(alignment: Alignment.centerLeft, child: Guide(mood: _right > 0 ? Mood.proud : Mood.calm, beat: _finished, size: 120)),
+      const SizedBox(height: 8),
       Text(widget.items.isEmpty ? 'Nothing here yet' : '$_right of ${widget.items.length} right first time', style: context.type.headlineLarge),
       const SizedBox(height: 8),
       Text(
-        widget.items.isEmpty ? 'You’ve seen every puzzle of this kind. Try another.' : 'The ones you missed come up again when it’s time.',
+        widget.items.isEmpty ? 'You’ve seen every puzzle of this kind. Try another.' : _right == widget.items.length ? 'Not one missed.' : 'The ones you missed come up again when it’s time.',
         style: context.type.bodyLarge,
       ),
       const SizedBox(height: 20),

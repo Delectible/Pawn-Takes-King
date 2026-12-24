@@ -21,9 +21,26 @@ class TrainPage extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Store.it,
     builder: (context, _) {
-      final s = Store.it, t = context.type, due = s.due, yours = s.yours;
+      final s = Store.it, t = context.type, due = s.due, yours = s.yours, march = marchOf(s.solved);
       return PageColumn(children: [
         Text('Train', style: t.headlineLarge),
+        const SizedBox(height: 14),
+        March(march.rank, height: 118),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(
+            child: Text(
+              march.rank == 8 ? 'Crowned! The next pawn starts with your next puzzle.' : 'Every puzzle you solve is a step. ${8 - march.rank == 1 ? 'One more' : '${8 - march.rank} more'} to a crown.',
+              style: t.bodyMedium,
+            ),
+          ),
+          if (march.crowns > 0) ...[
+            const SizedBox(width: 12),
+            Text('${march.crowns}', style: t.titleLarge),
+            const SizedBox(width: 5),
+            Semantics(label: march.crowns == 1 ? 'crown' : 'crowns', child: const Crown(size: 28)),
+          ],
+        ]),
         const SizedBox(height: 18),
         _Card(
           title: 'Puzzles from your games',
@@ -70,7 +87,7 @@ class _Card extends StatelessWidget {
       Text(text, style: context.type.bodyLarge),
       if (action != null) ...[
         const SizedBox(height: 12),
-        Align(alignment: Alignment.centerLeft, child: Btn(action!.$1, action!.$2)),
+        Align(alignment: Alignment.centerLeft, child: Btn(action!.$1, action!.$2, color: Look.red)),
       ],
     ]),
   );
@@ -85,17 +102,14 @@ class _OpeningRow extends StatelessWidget {
     final due = o.drills.where((d) => s.drillIsDue('${o.id}/${d.name}')).length;
     return Material(
       color: l.card,
-      borderRadius: BorderRadius.circular(12),
+      shape: const CutBorder(),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
         onTap: () => Navigator.push(context, page(OpeningPage(o))),
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Row(children: [
-            Container(
-              width: 22, height: 22,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: o.white ? Colors.white : const Color(0xFF241A35), border: Border.all(color: l.soft, width: 1.5)),
-            ),
+            ColoredBox(color: l.dark, child: PieceIcon('p', white: o.white, size: 40)),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -105,6 +119,8 @@ class _OpeningRow extends StatelessWidget {
                   '${due == 0 ? 'Lines up to date' : '$due ${due == 1 ? 'line' : 'lines'} to learn'}',
                   style: context.type.bodySmall,
                 ),
+                const SizedBox(height: 6),
+                SmallMarch(s.rankOfOpening(o)),
               ]),
             ),
             Icon(Icons.chevron_right, color: l.soft),
@@ -133,6 +149,10 @@ class OpeningPage extends StatelessWidget {
         body: PageColumn(children: [
           Text(o.name, style: t.headlineLarge),
           Text('You play ${o.white ? 'White' : 'Black'}', style: t.bodySmall),
+          const SizedBox(height: 14),
+          March(s.rankOfOpening(o), height: 96),
+          const SizedBox(height: 6),
+          Text('A line that comes back right three times is yours. Learn them all to crown the opening.', style: t.bodySmall),
           const SizedBox(height: 22),
           Text('Opening', style: t.titleLarge),
           const SizedBox(height: 8),
