@@ -3,7 +3,7 @@
 Every request, numbered. `[ ]` planned, `[~]` in progress, `[x]` done
 (→ version, date), `[-]` dropped.
 
-## 0.3.0 (requested 2026-12-24 with "go with the planner", not live yet)
+## 0.3.0 (requested 2026-12-24 with "go with the planner", live 2026-12-24)
 
 - [x] **4.1 Bring in the games you've already played**, from a file any chess
   site exports, pasted, or by Chess.com username. → 0.3.0 · 2026-12-24
