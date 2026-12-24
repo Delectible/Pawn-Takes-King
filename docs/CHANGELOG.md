@@ -3,7 +3,7 @@
 Every request, numbered. `[ ]` planned, `[~]` in progress, `[x]` done
 (→ version, date), `[-]` dropped.
 
-## 0.4.0 (requested 2026-12-24: "grab ELO and other info from the chess.com account… make a elo tracker… make a curriculum that's focused on their elo range", not live yet)
+## 0.4.0 (requested 2026-12-24: "grab ELO and other info from the chess.com account… make a elo tracker… make a curriculum that's focused on their elo range", live 2026-12-24)
 
 - [x] **5.1 Your climb:** your Chess.com rating over time, rapid or blitz, with
   the next range as the line to reach, your best and your record. Asks again
