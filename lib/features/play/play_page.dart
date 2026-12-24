@@ -220,6 +220,9 @@ class _PlayPageState extends State<PlayPage> {
     );
   }
 
+  /// Tall screens have room for a bigger pawn, unless buttons sit under it.
+  double get _pawn => MediaQuery.sizeOf(context).height >= 760 ? 88 : 52;
+
   /// The pawn, and one line on what just happened.
   Widget _said(Game g) {
     final l = context.look, t = context.type;
@@ -234,7 +237,7 @@ class _PlayPageState extends State<PlayPage> {
     if (g.threatAsked && g.yourTurn) {
       final x = g.threat;
       return Row(children: [
-        Guide(mood: !g.threatKnown ? Mood.thinking : x == null ? Mood.calm : Mood.worried, beat: g.threatKnown, size: 52),
+        Guide(mood: !g.threatKnown ? Mood.thinking : x == null ? Mood.calm : Mood.worried, beat: g.threatKnown, size: _pawn),
         const SizedBox(width: 6),
         Expanded(
           child: Text.rich(
@@ -277,10 +280,10 @@ class _PlayPageState extends State<PlayPage> {
               ? '${p.san(n.best)} was stronger.'
               : g.yourTurn ? 'Your move.' : 'They’re thinking.',
         ),
-      ], style: t.bodyMedium));
+      ], style: _pawn > 60 ? t.bodyLarge : t.bodyMedium));
     }
     final said = Row(children: [
-      Guide(mood: mood, beat: n?.ply, size: 52),
+      Guide(mood: mood, beat: n?.ply, size: n != null && n.verdict.isBad ? 60 : _pawn),
       const SizedBox(width: 6),
       Expanded(child: words),
     ]);

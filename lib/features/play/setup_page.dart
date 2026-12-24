@@ -73,20 +73,21 @@ class _SetupPageState extends State<SetupPage> {
       final shape = widget.shape, c = s.current, t = context.type;
       final running = c != null && (c['m'] as String).isNotEmpty ? c : null;
       final moves = running == null ? 0 : ((running['m'] as String).split(' ').length + 1) ~/ 2, due = s.due.length;
+      final roomy = shape.wide && shape.h > 620;
       final next = running == null ? s.level : running['l'] as int;
       final actions = Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Sheet(
-          padding: const EdgeInsets.fromLTRB(10, 8, 14, 8),
+          padding: roomy ? const EdgeInsets.fromLTRB(14, 14, 20, 14) : const EdgeInsets.fromLTRB(10, 8, 14, 8),
           onTap: () async {
             await Navigator.push(context, page<void>(ChooseGame(_next)));
             if (mounted) setState(() {});
           },
           child: Row(children: [
-            Portrait(next, size: 52),
-            const SizedBox(width: 10),
+            Portrait(next, size: roomy ? 84 : 52),
+            SizedBox(width: roomy ? 16 : 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(levels[next].name, style: t.titleLarge, maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text(levels[next].name, style: roomy ? t.headlineLarge : t.titleLarge, maxLines: 1, overflow: TextOverflow.ellipsis),
                 const SizedBox(height: 2),
                 Text(running == null ? _next.words : 'Your game, move $moves', style: t.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
               ]),
@@ -94,7 +95,7 @@ class _SetupPageState extends State<SetupPage> {
             Text('Change', style: t.titleMedium!.copyWith(fontSize: 15)),
           ]),
         ),
-        const SizedBox(height: 10),
+        SizedBox(height: roomy ? 14 : 10),
         Btn(running == null ? 'Play' : 'Carry on', running == null ? _start : () => _resume(running), wide: true, big: true, color: Look.red),
         const SizedBox(height: 8),
         Row(children: [
@@ -113,7 +114,7 @@ class _SetupPageState extends State<SetupPage> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(march.rank == 8 ? 'Your pawn is crowned' : left == 1 ? 'One puzzle to a crown' : '$left puzzles to a crown', style: t.titleLarge),
           const SizedBox(height: 10),
-          March(march.rank, height: 104),
+          March(march.rank, height: 140),
         ]),
       );
       return Stack(fit: StackFit.expand, children: [
@@ -125,10 +126,10 @@ class _SetupPageState extends State<SetupPage> {
               child: SingleChildScrollView(
                 padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 440),
+                  constraints: const BoxConstraints(maxWidth: 540),
                   child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     actions,
-                    if (shape.h > 620) ...[const SizedBox(height: 28), progress],
+                    if (roomy) ...[const SizedBox(height: 28), progress],
                   ]),
                 ),
               ),
