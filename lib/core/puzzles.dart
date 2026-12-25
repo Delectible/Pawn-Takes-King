@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 
+import 'book.dart';
 import 'repertoire.dart';
 import 'rules.dart';
 import 'store.dart';
@@ -14,19 +15,33 @@ class PackPuzzle {
 }
 
 class Pack {
-  Pack.parse(String text) {
-    for (final l in text.split('\n')) {
-      final p = l.split('|');
-      if (p.length != 8) continue;
-      all.add(PackPuzzle(p[0], p[1], p[2].split(' '), int.parse(p[3]),
-          const {'o': Phase.opening, 'm': Phase.middle, 'e': Phase.ending}[p[4]]!, p[5], p[6],
-          p[7].isEmpty ? const [] : p[7].split(',')));
-    }
+  Pack._();
+  factory Pack.parse(String text) {
+    final k = Pack._();
+    text.split('\n').forEach(k._add);
+    return k;
+  }
+  void _add(String l) {
+    final p = l.split('|');
+    if (p.length != 8) return;
+    all.add(PackPuzzle(p[0], p[1], p[2].split(' '), int.parse(p[3]),
+        const {'o': Phase.opening, 'm': Phase.middle, 'e': Phase.ending}[p[4]]!, p[5], p[6],
+        p[7].isEmpty ? const [] : p[7].split(',')));
   }
   final all = <PackPuzzle>[];
 
-  static Pack? _it;
-  static Future<Pack> load() async => _it ??= Pack.parse(await rootBundle.loadString('assets/data/puzzles.txt'));
+  static Pack? _ready;
+  static Future<Pack>? _it;
+  static Future<Pack> load() async => _ready ?? await (_it ??= () async {
+    try {
+      final k = Pack._();
+      await inSlices((await rootBundle.loadString('assets/data/puzzles.txt')).split('\n'), k._add);
+      return _ready = k;
+    } catch (_) {
+      _it = null;
+      rethrow;
+    }
+  }());
 
   /// [count] puzzles near your level, not seen lately, climbing gently.
   List<PackPuzzle> pick(Store s, {Opening? opening, Phase? phase, List<String>? themes, int count = 8}) {

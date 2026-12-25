@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'art.dart';
 import 'look.dart';
+import 'sprites.dart';
 
 /// Everything cut from paper: the pieces, the guide, the march, the edges.
 /// Light comes from the top left, so every shadow falls down to the right.
@@ -80,22 +81,37 @@ _Draw _piece(String type, bool white, Part part, bool shadow) {
     ..style = PaintingStyle.stroke
     ..strokeWidth = edgeWidth
     ..strokeJoin = StrokeJoin.round;
-  void sheet(Canvas k, Path p, Color front, String shade, Color back) {
-    k
+  // The shaded side is cut to the piece here, once: a clip would be worked
+  // out again on every frame.
+  void Function(Canvas) sheet(Path p, Color front, String shade, Color back) {
+    final side = Path.combine(PathOperation.intersect, p, cutPath(shade));
+    return (k) => k
       ..drawPath(p, edge)
       ..drawPath(p, fill..color = front)
-      ..save()
-      ..clipPath(p)
-      ..drawPath(cutPath(shade), fill..color = back)
-      ..restore();
+      ..drawPath(side, fill..color = back);
   }
+
+  final low = body == null ? null : sheet(body, c.body, cut.shade, c.shade);
+  final top = gold == null ? null : sheet(gold, goldColor, goldShade, goldDark);
 
   return (k) {
     if (shadow) k.drawPath(all, fill..color = inkColor.withValues(alpha: .28));
-    if (body != null) sheet(k, body, c.body, cut.shade, c.shade);
+    low?.call(k);
     if (cut.cut case final x? when body != null) k.drawPath(cutPath(x), fill..color = c.edge);
-    if (gold != null) sheet(k, gold, goldColor, goldShade, goldDark);
+    top?.call(k);
   };
+}
+
+/// Only a piece's shadow, as it falls on the board.
+void drawPieceShadow(Canvas canvas, String type, Rect box) {
+  final cut = pieceCuts[type]!, all = Path()..addPath(cutPath(cut.body), const Offset(7, 6));
+  if (cut.gold case final g?) all.addPath(cutPath(g), const Offset(7, 6));
+  canvas
+    ..save()
+    ..translate(box.left, box.top)
+    ..scale(box.width / 100, box.height / 100)
+    ..drawPath(all, Paint()..color = inkColor.withValues(alpha: .28))
+    ..restore();
 }
 
 /// A piece on its own, as a picture.
@@ -107,18 +123,22 @@ class PieceIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Transform.rotate(
     angle: turns * 2 * pi,
-    child: CustomPaint(size: Size.square(size), painter: _PiecePainter(type, white, shadow)),
+    child: CustomPaint(size: Size.square(size), painter: _PiecePainter(type, white, shadow, size > 60 ? null : PieceSheet.of(54, MediaQuery.devicePixelRatioOf(context)))),
   );
 }
 
 class _PiecePainter extends CustomPainter {
-  _PiecePainter(this.type, this.white, this.shadow);
+  _PiecePainter(this.type, this.white, this.shadow, this.sheet);
+
+  /// Small ones, as in lists, share one sheet.
+  final PieceSheet? sheet;
   final String type;
   final bool white, shadow;
   @override
-  void paint(Canvas canvas, Size size) => drawPiece(canvas, type, white, Offset.zero & size, shadow: shadow);
+  void paint(Canvas canvas, Size size) =>
+      sheet == null ? drawPiece(canvas, type, white, Offset.zero & size, shadow: shadow) : sheet!.draw(canvas, type, white, Offset.zero & size, cut: shadow ? Cut.whole : Cut.bare);
   @override
-  bool shouldRepaint(_PiecePainter o) => o.type != type || o.white != white || o.shadow != shadow;
+  bool shouldRepaint(_PiecePainter o) => o.type != type || o.white != white || o.shadow != shadow || o.sheet != sheet;
 }
 
 /// How the pawn feels about what just happened.
@@ -357,86 +377,24 @@ class Sheet extends StatelessWidget {
   );
 }
 
-/// Every new screen is wiped on along the diagonal, a red strip ahead of it.
-class Wipe extends StatelessWidget {
-  const Wipe({super.key, required this.t, required this.child});
-  final Animation<double> t;
-  final Widget child;
-  @override
-  Widget build(BuildContext context) {
-    if (MediaQuery.of(context).disableAnimations) return child;
-    return AnimatedBuilder(
-      animation: t,
-      child: child,
-      builder: (context, child) => Stack(fit: StackFit.passthrough, children: [
-        ClipPath(clipper: t.value >= 1 ? null : _WipeClip(t.value), child: child),
-        if (t.value > 0 && t.value < 1) Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _WipeStrip(t.value)))),
-      ]),
-    );
-  }
-}
-
-double _front(Size s, double t) {
-  final slant = s.height * .5, strip = s.width * .16;
-  return -slant - strip + (s.width + slant + strip) * t;
-}
-
-class _WipeClip extends CustomClipper<Path> {
-  _WipeClip(this.t);
-  final double t;
-  @override
-  Path getClip(Size s) {
-    final x = _front(s, t);
-    return Path()
-      ..moveTo(0, 0)
-      ..lineTo(x + s.height * .5, 0)
-      ..lineTo(x, s.height)
-      ..lineTo(0, s.height)
-      ..close();
-  }
-
-  @override
-  bool shouldReclip(_WipeClip o) => o.t != t;
-}
-
-class _WipeStrip extends CustomPainter {
-  _WipeStrip(this.t);
-  final double t;
-  @override
-  void paint(Canvas canvas, Size s) {
-    final x = _front(s, t), w = s.width * .16, slant = s.height * .5;
-    canvas.drawPath(
-      Path()
-        ..moveTo(x + slant, 0)
-        ..lineTo(x + slant + w, 0)
-        ..lineTo(x + w, s.height)
-        ..lineTo(x, s.height)
-        ..close(),
-      Paint()..color = redColor,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_WipeStrip o) => o.t != t;
-}
-
 /// A win.
 class Crown extends StatelessWidget {
   const Crown({super.key, this.size = 24});
   final double size;
   @override
-  Widget build(BuildContext context) => CustomPaint(size: Size(size, size * .8), painter: const _CrownPainter());
+  Widget build(BuildContext context) => CustomPaint(size: Size(size, size * .8), painter: _CrownPainter(PieceSheet.of(54, MediaQuery.devicePixelRatioOf(context))));
 }
 
 class _CrownPainter extends CustomPainter {
-  const _CrownPainter();
+  const _CrownPainter(this.sheet);
+  final PieceSheet sheet;
   @override
   void paint(Canvas canvas, Size size) {
     // The queen's crown fills 13..87 across and 7..43 down.
     final k = size.width / 74;
-    drawPiece(canvas, 'q', false, Rect.fromLTWH(-13 * k, -6 * k, 100 * k, 100 * k), part: Part.crown, shadow: false);
+    sheet.draw(canvas, 'q', false, Rect.fromLTWH(-13 * k, -6 * k, 100 * k, 100 * k), cut: Cut.crown);
   }
 
   @override
-  bool shouldRepaint(_CrownPainter o) => false;
+  bool shouldRepaint(_CrownPainter o) => o.sheet != sheet;
 }

@@ -11,13 +11,62 @@ class Mv {
   String get uci => '$from$to${promo ?? ''}';
 }
 
+final _whole = RegExp(r'^(?:[pnbrqkPNBRQK1-8]+/){7}[pnbrqkPNBRQK1-8]+ [wb] (?:-|KQ?k?q?|Qk?q?|kq?|q) (?:-|[a-h][36]) \d+ [1-9]\d*$');
+
+/// Reads a position as the chess package does, without its long way round
+/// (it writes the board out as text again after each piece, twice over).
+/// Anything odd is left to the package.
+ch.Chess readFen(String fen) => _read(fen) ?? ch.Chess.fromFEN(fen);
+
+ch.Chess? _read(String fen) {
+  if (!_whole.hasMatch(fen)) return null;
+  final f = fen.split(' '), c = ch.Chess()..clear(), rows = f[0].split('/');
+  int? white, black;
+  for (var r = 0; r < 8; r++) {
+    var at = 0, digit = false;
+    for (final u in rows[r].codeUnits) {
+      if (u < 58) {
+        if (digit) return null;
+        digit = true;
+        at += u - 48;
+        continue;
+      }
+      digit = false;
+      final type = ch.Chess.PIECE_TYPES[String.fromCharCode(u | 32)]!, square = r * 16 + at;
+      if (at++ > 7) return null;
+      if (type == ch.PieceType.PAWN && (r == 0 || r == 7)) return null;
+      if (type == ch.PieceType.KING) {
+        if ((u < 97 ? white : black) != null) return null;
+        u < 97 ? white = square : black = square;
+      }
+      c.board[square] = ch.Piece(type, u < 97 ? ch.Color.WHITE : ch.Color.BLACK);
+    }
+    if (at != 8) return null;
+  }
+  if (white == null || black == null) return null;
+  if ((white ~/ 16 - black ~/ 16).abs() < 2 && (white % 16 - black % 16).abs() < 2) return null;
+  int sides(String k, String q) => (f[2].contains(k) ? ch.Chess.BITS_KSIDE_CASTLE : 0) | (f[2].contains(q) ? ch.Chess.BITS_QSIDE_CASTLE : 0);
+  c
+    ..kings[ch.Color.WHITE] = white
+    ..kings[ch.Color.BLACK] = black
+    ..turn = f[1] == 'w' ? ch.Color.WHITE : ch.Color.BLACK
+    ..castling[ch.Color.WHITE] = sides('K', 'Q')
+    ..castling[ch.Color.BLACK] = sides('k', 'q')
+    ..ep_square = f[3] == '-' ? ch.Chess.EMPTY : ch.Chess.SQUARES[f[3]] as int
+    ..half_moves = int.parse(f[4])
+    ..move_number = int.parse(f[5]);
+  return c.king_attacked(c.turn == ch.Color.WHITE ? ch.Color.BLACK : ch.Color.WHITE) ? null : c;
+}
+
 /// One position. Never changes: [play] gives the next one.
 class Pos {
-  Pos(this.fen) : _c = ch.Chess.fromFEN(fen);
+  Pos(this.fen) : _had = null;
+  Pos._(ch.Chess had) : _had = had, fen = had.generate_fen();
   factory Pos.start() => Pos(ch.Chess.DEFAULT_POSITION);
 
   final String fen;
-  final ch.Chess _c;
+  final ch.Chess? _had;
+  late final ch.Chess _c = _had ?? readFen(fen);
 
   bool get whiteToMove => _c.turn == ch.Color.WHITE;
   bool get isCheck => _c.in_check;
@@ -63,8 +112,20 @@ class Pos {
   Pos play(String uci) {
     final m = _find(uci);
     if (m == null) throw ArgumentError('$uci is not legal in $fen');
-    final c = ch.Chess.fromFEN(fen)..make_move(m);
-    return Pos(c.generate_fen());
+    return Pos._(readFen(fen)..make_move(m));
+  }
+
+  /// Every position of a game, [from] included: one board played along, a
+  /// lot quicker than [play] after [play].
+  static List<Pos> line(Pos from, List<String> moves) {
+    final c = readFen(from.fen), out = [from];
+    for (final u in moves) {
+      final m = c.generate_moves().where((m) => u.startsWith(m.fromAlgebraic) && u == '${m.fromAlgebraic}${m.toAlgebraic}${m.promotion?.name ?? ''}').firstOrNull;
+      if (m == null) throw ArgumentError('$u is not legal in ${out.last.fen}');
+      c.make_move(m);
+      out.add(Pos(c.generate_fen()));
+    }
+    return out;
   }
 
   /// The same board with the other side to move: what could they do next?

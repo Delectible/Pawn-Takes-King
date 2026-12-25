@@ -79,17 +79,21 @@ class UciEngine implements Engine {
 
   @override
   Future<List<Line>> analyse(String fen, {int ms = 800, int? depth, int lines = 1}) => _job(() async {
-    final found = <int, Line>{};
+    final said = <String>[];
     await _search(
       ['setoption name UCI_LimitStrength value false', 'setoption name MultiPV value $lines'],
       fen,
       depth == null ? 'go movetime $ms' : 'go depth $depth',
       ms,
-      (l) {
-        final p = parseInfo(l);
-        if (p != null) found[p.$1] = p.$2;
-      },
+      said.add,
     );
+    // The last word on each line counts: read from the end, not all of it as
+    // it comes (dozens of lines for every search).
+    final found = <int, Line>{};
+    for (final l in said.reversed) {
+      if (found.length == lines) break;
+      if (parseInfo(l) case final p?) found.putIfAbsent(p.$1, () => p.$2);
+    }
     return [for (final k in found.keys.toList()..sort()) found[k]!];
   });
 

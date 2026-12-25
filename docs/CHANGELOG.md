@@ -3,6 +3,25 @@
 Every request, numbered. `[ ]` planned, `[~]` in progress, `[x]` done
 (→ version, date), `[-]` dropped.
 
+## 0.5.1 (requested 2026-12-25: "getting some light stuttering, the red swipe animation kinda cuts midway… I also mean low framerate stuttering, like constantly", not live yet)
+
+- [x] **7.1 The red swipe doesn't skip.** Red covers the page, the pages swap
+  behind it, and it waits there until the new one is painted. Heavy work starts
+  after it. (Advice from Duel and the hub.) → 0.5.1 · 2026-12-25
+- [x] **7.2 The board draws in about 15 graphics calls a frame, not 65**, and a
+  dragged piece moves without the board being built again.
+  → 0.5.1 · 2026-12-25
+- [x] **7.3 Shorter pauses after a move:** positions are read directly, not the
+  chess package's long way round. → 0.5.1 · 2026-12-25
+- [x] **7.4 Got ready beforehand:** the pieces, every kind of drawing, the
+  opening names and the puzzles. → 0.5.1 · 2026-12-25
+- [x] **7.5 Looking through your games rests half the time**, so the phone
+  stays cool; it takes about twice as long. → 0.5.1 · 2026-12-25
+- [x] **7.6 A piece you pick up hovers** ("slowly show a hover animation,
+  slight shadow below, gentle raising and lowering"). → 0.5.1 · 2026-12-25
+- [x] **7.7 A check of what's drawn**, `tool/smooth_check.js`.
+  → 0.5.1 · 2026-12-25
+
 ## 0.5.0 (requested 2026-12-24, from a user: "Id love to the bar that most platforms use… an explanation of why we are at a certain percentage… where I should attack or defend", live 2026-12-25)
 
 - [x] **6.1 The bar beside the board** in a look back, with the percentage, on

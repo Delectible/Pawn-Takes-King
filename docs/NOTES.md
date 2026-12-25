@@ -39,6 +39,27 @@ for crowns, wins and promotion. Night has its own colours, not day's darkened.
 - Start-up, 2026-12-24, a slowed browser here, five runs each: the app's first
   frame after 1.42 s (0.1.1: 1.51 s), the first picture after 0.1 s.
 
+## Smoothness
+Measure with `tool/smooth_check.js` before and after changing how things are
+drawn or when work runs. Read the counts first (draws a frame, frames at rest,
+programs built late): they're the same on every device, the milliseconds
+aren't. It turns the screen-reader layer on, which adds work a phone hasn't.
+- **At rest nothing draws.** A test holds that. A held piece is the only thing
+  that moves for as long as you like, and it has a layer of its own.
+- **Pieces come from one picture** (`PieceSheet`), made once for each size.
+  The browser works every path and clip out again on every frame.
+- **`SwipeRoute`** draws one page at a time. Heavy work on a new page first
+  waits for `SwipeRoute.done`.
+- **`DrawAhead`** asks for each kind of drawing in the first frames. A new kind
+  (a blur, a gradient, a clip) belongs in its list.
+- **`readFen`** replaces the chess package's reader, which wrote the board out
+  about 130 times for one position. Anything odd still goes to the package.
+- **Inside the Dingo Digital app** drawing shares the main thread (that page
+  isn't isolated): `--framed` measures that.
+- **Chrome on Android** holds pages to 60 frames a second. Duel has a trial
+  that gets 120 (its `web/frames.js`, off by default): not taken over yet.
+- Not measured on a phone yet.
+
 ## Paths
 On your turn Stockfish gives its six best lines in 0.9 s. `pickPaths` keeps
 the best and up to two more that cost at most 9 points of winning chance,

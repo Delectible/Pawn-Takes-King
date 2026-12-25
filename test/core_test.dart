@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:chess/chess.dart' as ch;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pawn_takes_king/core/book.dart';
 import 'package:pawn_takes_king/core/engine.dart';
@@ -28,6 +29,40 @@ String fenOf(Map<String, (String, bool)> men, {required bool white}) {
 }
 
 void main() {
+  test('positions are read as the chess package reads them', () {
+    final pack = Pack.parse(File('assets/data/puzzles.txt').readAsStringSync()), all = <String>{Pos.start().fen};
+    for (var i = 0; i < pack.all.length; i += 40) {
+      var p = Pos(pack.all[i].fen);
+      for (final m in pack.all[i].moves) {
+        all.add((p = p.play(m)).fen);
+        all.add(p.otherSide.fen);
+      }
+    }
+    expect(all.length, greaterThan(500));
+    // And ones that aren't right.
+    all.addAll([
+      '', 'x', '8/8/8/8/8/8/8/8 w - - 0 1', 'kk6/8/8/8/8/8/8/K7 w - - 0 1', 'kK6/8/8/8/8/8/8/8 w - - 0 1', 'k7/8/8/8/8/8/8/K6P w - - 0 1',
+      'k7/8/8/8/8/8/8/K6 w - - 0 1', 'k7/8/8/8/8/8/8/K34 w - - 0 1', 'k7/8/8/8/8/8/8/K7 w QK - 0 1', 'k7/8/8/8/8/8/8/K7 w - e4 0 1',
+      'k7/8/8/8/8/8/8/K7 w - - 0 0', 'k7/R7/8/8/8/8/8/K7 w - - 0 1', 'k7/8/8/8/8/8/8/K7 w - - -1 1', 'k7/8/8/8/8/8/8/K7  w - - 0 1',
+    ]);
+    List<Object?> look(ch.Chess c) => [
+      c.generate_fen(), c.turn, c.half_moves, c.move_number, c.ep_square, c.kings[ch.Color.WHITE], c.kings[ch.Color.BLACK],
+      for (final m in c.generate_moves()) '${m.fromAlgebraic}${m.toAlgebraic}${m.promotion?.name}${m.flags}',
+    ];
+    for (final f in all) {
+      expect(look(readFen(f)), look(ch.Chess.fromFEN(f)), reason: f);
+    }
+  });
+
+  test('a game played along gives the same positions as move by move', () {
+    // Castling both sides, en passant and a promotion.
+    final m = 'e2e4 a7a6 e4e5 d7d5 e5d6 b8c6 g1f3 c8g4 f1e2 d8d7 e1g1 e8c8 d6c7 g4f3 c7d8q'.split(' ');
+    var p = Pos.start();
+    final slow = [p.fen, for (final u in m) (p = p.play(u)).fen];
+    expect([for (final x in Pos.line(Pos.start(), m)) x.fen], slow);
+    expect(() => Pos.line(Pos.start(), ['e2e5']), throwsArgumentError);
+  });
+
   test('the rules count every move', () {
     expect(perft(Pos.start(), 3), 8902);
     const busy = 'r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1';

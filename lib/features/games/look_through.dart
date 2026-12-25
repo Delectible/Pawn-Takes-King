@@ -54,8 +54,14 @@ class LookThrough extends ChangeNotifier {
         await (_free ??= Completer()).future;
       }
       if (_gone) return const [];
+      final w = Stopwatch()..start();
       final out = await _engine().analyse(p.fen, depth: depth, ms: ms, lines: lines);
-      if (!_wait) return out;
+      if (_wait) continue;
+      // It rests as long as it worked. Flat out for minutes, a phone gets
+      // hot and everything on it slows down.
+      final rest = w.elapsedMilliseconds;
+      if (rest > 3) await Future<void>.delayed(Duration(milliseconds: rest));
+      return out;
     }
   }
 

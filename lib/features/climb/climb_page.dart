@@ -10,6 +10,7 @@ import '../../core/store.dart';
 import '../../main.dart';
 import '../../ui/look.dart';
 import '../../ui/paper.dart';
+import '../../ui/swipe.dart';
 import '../games/bring_page.dart';
 import '../games/look_through.dart';
 import '../play/play_page.dart';
@@ -60,7 +61,7 @@ class _ClimbPageState extends State<ClimbPage> {
     super.initState();
     // Asks the site by itself, but not each time you look.
     final at = s.site['at'] as int? ?? 0;
-    if (s.name.isNotEmpty && s.now().millisecondsSinceEpoch - at > 3 * 3600 * 1000) _update();
+    if (s.name.isNotEmpty && s.now().millisecondsSinceEpoch - at > 3 * 3600 * 1000) SwipeRoute.done.then((_) => mounted ? _update() : null).ignore();
   }
 
   Future<void> _update() async {

@@ -19,6 +19,7 @@ import 'package:pawn_takes_king/main.dart' as app;
 import 'package:pawn_takes_king/ui/board.dart';
 import 'package:pawn_takes_king/ui/chance_bar.dart';
 import 'package:pawn_takes_king/ui/look.dart';
+import 'package:pawn_takes_king/ui/swipe.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fakes.dart';
@@ -57,6 +58,118 @@ void main() {
     await t.pumpWidget(const app.App());
     await t.pump();
   }
+
+  testWidgets('a piece picked up hovers, let go it lands, and then nothing draws', (t) async {
+    await t.pumpWidget(const SizedBox());
+    var at = Pos.start();
+    await t.pumpWidget(MaterialApp(
+      theme: Look.day.theme(Brightness.light),
+      home: StatefulBuilder(
+        builder: (c, set) => Board(pos: at, onMove: (m) => set(() => at = at.play(m))),
+      ),
+    ));
+    await t.pumpAndSettle();
+    final hover = find.byWidgetPredicate((w) => w is CustomPaint && '${w.painter.runtimeType}' == '_HoverPainter');
+    expect(hover, findsNothing);
+    await tapSquare(t, 'g1');
+    await t.pump(const Duration(seconds: 3));
+    // It goes on for as long as it's held.
+    expect(hover, findsOneWidget);
+    expect(t.binding.hasScheduledFrame, true);
+    // Another one: the first goes down while this one goes up.
+    await tapSquare(t, 'b1');
+    expect(hover, findsNWidgets(2));
+    await t.pump(const Duration(milliseconds: 300));
+    await t.pump();
+    expect(hover, findsOneWidget);
+    // Let go.
+    await tapSquare(t, 'b1');
+    await t.pumpAndSettle();
+    expect(hover, findsNothing);
+    expect(t.binding.hasScheduledFrame, false);
+    // Moved.
+    await tapSquare(t, 'g1');
+    await t.pump(const Duration(milliseconds: 500));
+    await tapSquare(t, 'f3');
+    await t.pumpAndSettle();
+    expect(at.at('f3'), ('n', true));
+    expect(hover, findsNothing);
+    // Dragged: the board around it isn't built again for each step.
+    at = Pos.start();
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(MaterialApp(theme: Look.day.theme(Brightness.light), home: Board(pos: at, onMove: (m) => at = at.play(m))));
+    final r = t.getRect(find.byType(Board)), u = r.shortestSide / 8, o = r.center - Offset(u * 4, u * 4);
+    final g = await t.startGesture(o + Offset(4.5 * u, 6.5 * u));
+    await g.moveBy(Offset(0, -u * .5));
+    await t.pump();
+    final painter = t.widget<CustomPaint>(find.byWidgetPredicate((w) => w is CustomPaint && '${w.painter.runtimeType}' == '_PiecesPainter')).painter;
+    for (var i = 0; i < 6; i++) {
+      await g.moveBy(Offset(0, -u * .25));
+      await t.pump();
+    }
+    expect(t.widget<CustomPaint>(find.byWidgetPredicate((w) => w is CustomPaint && '${w.painter.runtimeType}' == '_PiecesPainter')).painter, same(painter));
+    await g.up();
+    expect(at.at('e4'), ('p', true));
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('no screen draws while nothing happens', (t) async {
+    await open(t, sizes['phone']!);
+    await t.pump(const Duration(seconds: 2));
+    await t.pumpAndSettle();
+    expect(t.binding.hasScheduledFrame, false);
+    for (final tab in ['Train', 'Games', 'Play']) {
+      await t.tap(find.text(tab).last);
+      await t.pumpAndSettle();
+      expect(t.binding.hasScheduledFrame, false, reason: tab);
+    }
+  });
+
+  testWidgets('the swipe waits for a slow page, and draws one page at a time', (t) async {
+    await open(t, sizes['phone']!);
+    final nav = t.state<NavigatorState>(find.byType(Navigator).first);
+    nav.push(app.page<void>(const Scaffold(body: Text('new page')))).ignore();
+    var over = 0, done = false;
+    SwipeRoute.done.then((_) => done = true).ignore();
+    // Until the red covers all, the new page isn't built.
+    await t.pump();
+    while (find.text('new page', skipOffstage: false).evaluate().isEmpty) {
+      expect(find.widgetWithText(Btn, 'Play'), findsOneWidget);
+      expect(++over, lessThan(20));
+      await t.pump(const Duration(milliseconds: 16));
+    }
+    expect(over, greaterThan(5));
+    // A frame that takes half a second skips nothing: the red still leaves.
+    await t.pump(const Duration(milliseconds: 500));
+    await t.pump();
+    var off = 0;
+    while (t.any(find.byWidgetPredicate((w) => w is CustomPaint && '${w.painter.runtimeType}' == '_Red'))) {
+      expect(find.widgetWithText(Btn, 'Play'), findsNothing, reason: 'the old page isn’t drawn');
+      expect(++off, lessThan(30));
+      await t.pump(const Duration(milliseconds: 16));
+    }
+    expect(off, greaterThan(8));
+    await t.pump();
+    expect(done, true);
+    // Back: never both.
+    nav.pop();
+    var both = 0, frames = 0;
+    for (; frames < 40; frames++) {
+      await t.pump(const Duration(milliseconds: 16));
+      if (t.any(find.text('new page')) && t.any(find.widgetWithText(Btn, 'Play'))) both++;
+    }
+    expect(both, lessThan(2));
+    expect(find.text('new page', skipOffstage: false), findsNothing);
+    expect(find.widgetWithText(Btn, 'Play'), findsOneWidget);
+    // Back before it has even arrived.
+    nav.push(app.page<void>(const Scaffold(body: Text('new page')))).ignore();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 60));
+    nav.pop();
+    await t.pumpAndSettle();
+    expect(find.widgetWithText(Btn, 'Play'), findsOneWidget);
+    await SwipeRoute.done;
+  });
 
   for (final e in sizes.entries) {
     testWidgets('every screen fits: ${e.key}', (t) async {
@@ -192,12 +305,15 @@ void main() {
       await t.pumpAndSettle();
       await press('Lost against a 1300');
       await t.pump(const Duration(seconds: 1));
+      // The words beside the board come once the swipe is over.
+      await t.pump(const Duration(seconds: 1));
       await t.tap(find.byTooltip('Start'));
       await t.pump();
       await t.tap(find.byTooltip('Forward one move'));
-      await t.pump();
+      await t.pump(const Duration(seconds: 1));
       await press('Play on from here');
-      for (var i = 0; i < 6; i++) {
+      // The swipe first, then the game starts.
+      for (var i = 0; i < 12; i++) {
         await t.pump(const Duration(milliseconds: 300));
       }
       expect(Store.it.current!['f'], contains('4P3'));

@@ -11,6 +11,7 @@ import '../../main.dart';
 import '../../ui/board.dart';
 import '../../ui/look.dart';
 import '../../ui/paper.dart';
+import '../../ui/swipe.dart';
 import '../games/look_through.dart';
 import '../games/review_page.dart';
 import '../train/exercise_page.dart';
@@ -62,6 +63,8 @@ class _PlayPageState extends State<PlayPage> {
     if (!mounted) return;
     final g = Game(engine: engine, store: store, white: widget.white, level: widget.level, book: book, practise: widget.practise, from: widget.from, ending: widget.ending);
     setState(() => _game = g..addListener(_changed));
+    await SwipeRoute.done;
+    if (!mounted) return;
     resume == null ? g.start() : g.resume(resume);
   }
 

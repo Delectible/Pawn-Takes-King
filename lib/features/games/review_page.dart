@@ -12,6 +12,7 @@ import '../../ui/board.dart';
 import '../../ui/chance_bar.dart';
 import '../../ui/look.dart';
 import '../../ui/paper.dart';
+import '../../ui/swipe.dart';
 import '../play/game.dart';
 import '../play/play_page.dart';
 import '../play/setup_page.dart';
@@ -115,6 +116,7 @@ class _ReviewPageState extends State<ReviewPage> {
     _looking = true;
     LookThrough.it?.hold();
     try {
+      await SwipeRoute.done;
       while (!_gone) {
         final at = !_seen.containsKey(_at) ? _at : _at + 1 < _line.length && !_seen.containsKey(_at + 1) ? _at + 1 : null;
         if (at == null) break;

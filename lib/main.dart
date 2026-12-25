@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'core/book.dart';
 import 'core/engine.dart';
+import 'core/puzzles.dart';
 import 'core/store.dart';
 import 'features/games/look_through.dart';
 import 'features/games/review_page.dart';
@@ -11,8 +13,9 @@ import 'features/play/setup_page.dart';
 import 'features/train/train_page.dart';
 import 'ui/look.dart';
 import 'ui/nav.dart';
-import 'ui/paper.dart';
 import 'ui/scene.dart';
+import 'ui/sprites.dart';
+import 'ui/swipe.dart';
 
 /// One engine for the whole app; tests put their own here.
 Engine engine = UciEngine();
@@ -26,12 +29,7 @@ Future<void> main() async {
 
 /// Every page change: wiped on along the diagonal, short enough to feel
 /// answered.
-Route<T> page<T>(Widget child) => PageRouteBuilder<T>(
-  transitionDuration: const Duration(milliseconds: 340),
-  reverseTransitionDuration: const Duration(milliseconds: 260),
-  pageBuilder: (_, _, _) => child,
-  transitionsBuilder: (c, a, _, child) => Wipe(t: CurvedAnimation(parent: a, curve: Curves.easeInOut), child: child),
-);
+Route<T> page<T>(Widget child) => SwipeRoute<T>(child);
 
 class App extends StatelessWidget {
   const App({super.key});
@@ -53,10 +51,28 @@ class Home extends StatefulWidget {
 
 class _HomeState extends State<Home> {
   int _tab = 0;
+  Timer? _ahead;
+
+  @override
+  void dispose() {
+    _ahead?.cancel();
+    super.dispose();
+  }
 
   @override
   void initState() {
     super.initState();
+    // The openings and puzzles, ready before they're asked for.
+    _ahead = Timer(const Duration(milliseconds: 1500), () async {
+      try {
+        await SwipeRoute.done;
+        await Book.load();
+        await SwipeRoute.done;
+        await Pack.load();
+      } catch (e) {
+        debugPrint('ahead: $e'); // Asked for again when needed.
+      }
+    });
     // Games brought in and not looked at yet: go on, once the app is up.
     if (LookThrough.it?.waiting ?? false) Timer(const Duration(seconds: 3), () => LookThrough.it?.run().ignore());
   }
@@ -77,6 +93,7 @@ class _HomeState extends State<Home> {
           alignment: shape.wide ? Alignment.centerLeft : Alignment.bottomCenter,
           child: Nav(at: _tab, shape: shape, onPick: (i) => setState(() => _tab = i)),
         ),
+        const Align(alignment: Alignment.bottomLeft, child: DrawAhead()),
       ]);
     }),
   );

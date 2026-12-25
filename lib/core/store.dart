@@ -100,11 +100,7 @@ class GameRecord {
 
   /// Every position, the first one included.
   List<Pos> get positions {
-    final out = [start == null ? Pos.start() : Pos(start!)];
-    for (final m in moves) {
-      out.add(out.last.play(m));
-    }
-    return out;
+    return Pos.line(start == null ? Pos.start() : Pos(start!), moves);
   }
 
   Json get json => {
