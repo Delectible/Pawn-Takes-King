@@ -24,7 +24,7 @@ class Level {
 const levels = [
   Level('Beginner', 'Leaves pieces hanging', looseness: 700, depth: 4),
   Level('Casual', 'Misses tactics now and then', looseness: 160, depth: 6),
-  Level('Improver', 'Few big mistakes', looseness: 55, depth: 8),
+  Level('Improver', 'Sees further, errs less', looseness: 150, depth: 8),
   Level('Club', 'Engine limited to about 1500', elo: 1500),
   Level('Strong club', 'Engine limited to about 1800', elo: 1800),
   Level('Expert', 'Engine limited to about 2100', elo: 2100),

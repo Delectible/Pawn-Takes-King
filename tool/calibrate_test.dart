@@ -2,7 +2,8 @@
 // of choosing a move, from common openings, both colours:
 //   LEVELS="0 1" SECONDS=100 flutter test tool/calibrate_test.dart
 // "0 1": Casual's share of the points against Beginner. "1p 1": the way of
-// choosing up to 0.6 (p for plain) against today's, at one level. Engines
+// choosing up to 0.6 (p for plain) against today's, at one level. "2150" is
+// Improver with looseness 150; MS is how long Club and up think. Engines
 // beating engines isn't strength against people: it only shows the steps.
 import 'dart:io';
 import 'dart:math';
@@ -26,7 +27,7 @@ String plain(List<Line> found, double looseness) {
 
 Future<String?> move(Engine e, String who, Pos p, Mv? last) async {
   final l = levels[int.parse(who[0])];
-  if (l.looseness == null) return e.moveAs(p.fen, elo: l.elo, ms: 60);
+  if (l.looseness == null) return e.moveAs(p.fen, elo: l.elo, ms: int.parse(Platform.environment['MS'] ?? '60'));
   final found = await e.analyse(p.fen, depth: l.depth, lines: 12), loose = who.length > 2 ? double.parse(who.substring(1)) : l.looseness!;
   return who.endsWith('p') ? plain(found, l.looseness!) : pickLikePerson(p, found, loose, r, last: last);
 }

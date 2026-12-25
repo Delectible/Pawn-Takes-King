@@ -203,7 +203,12 @@ games vary; practising an opening makes it play that opening's lines while it
 can.
 **Measured** (`tool/calibrate_test.dart`, quick games, engine against engine: it
 shows the steps, not strength against people):
-@CAL@
+2026-12-25: up to 0.6 Improver beat Club 94% of the time in 53 games (6 of 6
+with Club's full thinking time), so the list wasn't in order. Now Casual beats
+Beginner 97% (169 games), Improver beats Casual 66% (25), Club beats Improver
+about 65 to 70% with hurried moves and 5 of 5 with its full time, Strong club
+beats Club 80% (43, hurried). Beginner and Casual are as strong as before.
+Still uneven: Beginner to Casual is a very big step.
 
 ## Openings, middlegames, endings
 "Your openings" = picked by you plus any you've played, most played first.

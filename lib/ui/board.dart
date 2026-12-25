@@ -566,6 +566,7 @@ class _Squares extends CustomPainter {
         if (y == 7) words.add((name[0], Offset(r.right - min(s * .17, 11), r.bottom - min(s * .27, 19))));
       }
     }
+    if (s < 24) return; // Too small to read.
     final style = TextStyle(fontFamily: 'Gabarito', fontWeight: FontWeight.w600, fontSize: (s * .2).clamp(9, 14), color: inkColor.withValues(alpha: .7));
     for (final (t, at) in words) {
       (TextPainter(text: TextSpan(text: t, style: style), textDirection: TextDirection.ltr)..layout()).paint(canvas, at);

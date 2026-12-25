@@ -13,7 +13,8 @@ Every request, numbered. `[ ]` planned, `[~]` in progress, `[x]` done
 - [x] **9.3 Beginner, Casual and Improver err more like people:** they take
   back, and overlook long diagonals, quiet moves and knight jumps.
   → 0.7.0 · 2026-12-25
-- [x] **9.4 A tool that measures the levels** against each other.
+- [x] **9.4 The levels measured, and put in order:** Improver used to beat Club
+  nearly every time; now each level is beaten by the next.
   → 0.7.0 · 2026-12-25
 
 ## 0.6.0 (requested 2026-12-25: "add the 120 frames a second trial from Duel"; "I want it to be very secure… simplify the buttons, text, and interactives… fewer taps away, and change the visual style for different things"; "add a basic settings screen")
