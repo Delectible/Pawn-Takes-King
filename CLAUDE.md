@@ -17,8 +17,10 @@ This page wins where they differ.
   Luca, do it without asking Luca again (Luca, 2026-12-23). Our checks still
   apply.
 - Planner: https://claude.ai/artifact/NSuEb1tkMTM1cKWrjrwNmM. Do a round at the start (its README).
-- Tests on: not said yet (a question on the planner). Assume a phone browser first.
-- **"push"** (proposed, for Luca to confirm) = checks below, version and
+- Luca tests on an Android phone, and plays at about 800 to 1200 (planner,
+  2026-12-25). For Luca and friends, not a public app.
+- Err on the side of keeping data (Luca, 2026-12-25).
+- **"push"** (Luca, 2026-12-25: update the site) = checks below, version and
   changelog, fast-forward `main` to the work branch, push. `main` puts the
   site live by itself, in about four minutes (NOTES, Hosting).
 - **"publish"**: nothing yet. No store, and the site asks search engines
