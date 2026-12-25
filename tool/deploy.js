@@ -8,8 +8,9 @@
 const fs=require('fs'),z=require('zlib'),p=require('path'),c=require('crypto');
 const T={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',mjs:'text/javascript; charset=utf-8',json:'application/json',wasm:'application/wasm',png:'image/png',svg:'image/svg+xml',txt:'text/plain; charset=utf-8',ttf:'font/ttf',otf:'font/otf',ico:'image/x-icon',webmanifest:'application/manifest+json'};
 const root=p.join(__dirname,'..'),site=p.join(root,'build/web'),H=require('./headers').headers(fs.readFileSync(site+'/index.html','utf8'));
+require('./offline').write();
 // The drawing engine comes from Google's CDN, as Flutter does by default.
-const all=fs.readdirSync(site,{recursive:true}).sort().filter(f=>fs.statSync(p.join(site,f)).isFile()&&!f.startsWith('canvaskit')&&f!=='_headers'&&f!=='.last_build_id');
+const all=fs.readdirSync(site,{recursive:true}).sort().filter(f=>fs.statSync(p.join(site,f)).isFile()&&!f.startsWith('canvaskit')&&f!=='_headers'&&f!=='.last_build_id'&&f!=='flutter_service_worker.js');
 function pack(name,files,config,players){const out=p.join(root,'build/worker',name);
  fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out+'/data',{recursive:true});
  let imp='',map='',tot=0;

@@ -1,6 +1,7 @@
 {
   "name": "Pawn Takes King",
   "short_name": "Pawn Takes King",
+  "id": "/",
   "start_url": ".",
   "display": "standalone",
   "background_color": "#E3321F",

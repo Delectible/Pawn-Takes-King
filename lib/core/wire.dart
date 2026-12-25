@@ -13,6 +13,6 @@ typedef Wire = Future<Answer> Function(String what, {required String key, int re
 /// Not in a browser: there's no server to ask.
 Future<Answer> wire(String what, {required String key, int rev = 0, String? text, bool packed = false}) async => throw StateError('no server');
 
-/// When the page is put away, and when it's back.
+/// When the page is put away, and when it or the connection is back.
 void onSight(void Function(bool shown) f) {}
 

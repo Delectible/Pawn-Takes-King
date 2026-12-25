@@ -69,6 +69,11 @@ class Look extends ThemeExtension<Look> {
     splashFactory: InkRipple.splashFactory,
     colorScheme: ColorScheme.fromSeed(seedColor: red, brightness: b, surface: ground, onSurface: ink, primary: ink, onPrimary: card),
     extensions: [this],
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: ink,
+      contentTextStyle: TextStyle(fontFamily: 'Gabarito', fontSize: 16, height: 1.3, color: ground),
+      actionTextColor: b == Brightness.dark ? const Color(0xFFB3200F) : const Color(0xFFF7B21B),
+    ),
     dialogTheme: DialogThemeData(backgroundColor: card, shape: const CutBorder(cut: 22)),
     bottomSheetTheme: BottomSheetThemeData(backgroundColor: ground, shape: const CutBorder(cut: 34), showDragHandle: false),
     textTheme: TextTheme(

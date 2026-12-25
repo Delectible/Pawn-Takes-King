@@ -1,8 +1,9 @@
 // Serves build/web with the site's headers, and the online copy of the
 // training kept in memory: node tool/serve.js [port]
 const http = require('http'), fs = require('fs'), path = require('path');
-const root = path.join(__dirname, '../build/web'), port = +process.argv[2] || 8123;
+const root = process.env.SITE || path.join(__dirname, '../build/web'), port = +process.argv[2] || 8123;
 const types = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', wasm: 'application/wasm', json: 'application/json', png: 'image/png', svg: 'image/svg+xml', ttf: 'font/ttf', otf: 'font/otf' };
+require('./offline').write();
 const { DatabaseSync } = require('node:sqlite'), db = new DatabaseSync(':memory:');
 const players = import('../server/players.mjs').then(m => new m.Players((q, ...v) => db.prepare(q).all(...v)));
 http.createServer(async (q, r) => {

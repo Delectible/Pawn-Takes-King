@@ -3,6 +3,16 @@
 Every request, numbered. `[ ]` planned, `[~]` in progress, `[x]` done
 (→ version, date), `[-]` dropped.
 
+## 0.10.0 (requested 2026-12-25: "make it work without a connection… offer to add to home screen depending on the device")
+
+- [x] **12.1 Works without a connection** after one visit: games, puzzles,
+  openings, endings. With a connection it's always the newest version.
+  → 0.10.0 · 2026-12-25
+- [x] **12.2 On the home screen:** offered once on a later visit, then on Train
+  and in Settings, with the right steps for each device. → 0.10.0 · 2026-12-25
+- [ ] **12.3 Automatic updates** (planner: go). The build now updates the right
+  site. Waiting for the two Cloudflare secrets and a first push to `main`.
+
 ## 0.9.0 (requested 2026-12-25: "continue with the planner")
 
 - [x] **11.1 Endings come back** after some days, like lines and puzzles, and

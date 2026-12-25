@@ -26,7 +26,8 @@ This page wins where they differ.
 - Checks: `flutter analyze`, `flutter test` (needs Node for the real-engine
   test), then `flutter build web --release --wasm`, `node tool/serve.js` and
   `node tool/browser_check.js` (pictures in /tmp/shots: look at them).
-  After changing drawing or timing, `node tool/smooth_check.js` too.
+  After changing drawing or timing, `node tool/smooth_check.js` too; after
+  files, headers or start-up, `node tool/offline_check.js`.
 - Flutter 3.47.8, as Duel and Darkroom.
 
 ## Never

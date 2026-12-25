@@ -1,8 +1,8 @@
 {{flutter_js}}
 {{flutter_build_config}}
 
-// No service worker (no serviceWorkerSettings): the site is always the
-// newest build, never a stale cached one (docs/NOTES.md). The first picture
+// No service worker of Flutter's (no serviceWorkerSettings): ours is sw.js,
+// and never gives an old build when there's a connection (docs/NOTES.md). The first picture
 // (#ff in index.html) lies behind the app, which paints over it. It goes a
 // while after the first frame: a slow phone shows that frame seconds after
 // Flutter says so.

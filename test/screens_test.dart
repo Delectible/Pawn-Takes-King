@@ -8,6 +8,7 @@ import 'package:pawn_takes_king/core/book.dart';
 import 'package:pawn_takes_king/core/puzzles.dart';
 import 'package:pawn_takes_king/core/repertoire.dart';
 import 'package:pawn_takes_king/core/rules.dart';
+import 'package:pawn_takes_king/core/home_screen.dart';
 import 'package:pawn_takes_king/core/online.dart';
 import 'package:pawn_takes_king/core/store.dart';
 import 'package:pawn_takes_king/core/wire.dart';
@@ -17,6 +18,7 @@ import 'package:pawn_takes_king/features/games/faster_frames.dart';
 import 'package:pawn_takes_king/features/games/look_through.dart';
 import 'package:pawn_takes_king/features/games/review_page.dart';
 import 'package:pawn_takes_king/features/play/why_page.dart';
+import 'package:pawn_takes_king/features/settings/home_screen_card.dart';
 import 'package:pawn_takes_king/features/train/exercise_page.dart';
 import 'package:pawn_takes_king/features/train/train_page.dart';
 import 'package:pawn_takes_king/main.dart' as app;
@@ -186,6 +188,47 @@ void main() {
       expect(find.textContaining('goes 4. c3'), findsOneWidget);
       nav.pop();
       await t.pumpAndSettle();
+    });
+    testWidgets('the home screen is offered once, then waits on Train and in the settings: ${e.key}', (t) async {
+      await open(t, e.value);
+      testWay = 'ios';
+      HomeOffer.it = HomeOffer(await SharedPreferences.getInstance());
+      addTearDown(() {
+        testWay = '';
+        HomeOffer.it = null;
+      });
+      Future<void> start() async {
+        await t.pumpWidget(const SizedBox());
+        await t.pumpWidget(const app.App());
+        await t.pump(const Duration(seconds: 7));
+        await t.pumpAndSettle();
+      }
+
+      await start();
+      await t.tap(find.text('Add to home screen').hitTestable());
+      await t.pumpAndSettle();
+      expect(find.textContaining('Tap the Share button').hitTestable(), findsOneWidget);
+      expect(find.textContaining('Connect Chess.com here first'), findsOneWidget);
+      await t.ensureVisible(find.text('Got it'));
+      await t.tap(find.text('Got it'));
+      await t.pumpAndSettle();
+      await start();
+      expect(find.text('Add to home screen').hitTestable(), findsNothing, reason: 'said once');
+      await t.tap(find.text('Train').last);
+      await t.pumpAndSettle();
+      final no = find.text('Not now');
+      await t.scrollUntilVisible(no, 80, scrollable: find.byType(Scrollable).last);
+      await t.ensureVisible(no);
+      await t.pumpAndSettle();
+      await t.tap(no);
+      await t.pumpAndSettle();
+      expect(no, findsNothing);
+      await t.drag(find.byType(Scrollable).last, const Offset(0, 4000));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Settings').hitTestable());
+      await t.pumpAndSettle();
+      await t.scrollUntilVisible(find.widgetWithText(Btn, 'Add to home screen'), 80, scrollable: find.byType(Scrollable).last);
+      expect(find.text('Like an app'), findsOneWidget);
     });
     testWidgets('saved online: on, another account, unlinked, stopped: ${e.key}', (t) async {
       await open(t, e.value);

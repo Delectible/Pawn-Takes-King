@@ -35,5 +35,7 @@ Future<Answer> wire(String what, {required String key, int rev = 0, String? text
   return Answer(r.status, rev: int.tryParse(r.headers.get('x-rev') ?? '') ?? 0, name: r.headers.get('x-name'), body: out);
 }
 
-void onSight(void Function(bool shown) f) =>
-    web.document.addEventListener('visibilitychange', ((web.Event _) => f(web.document.visibilityState == 'visible')).toJS);
+void onSight(void Function(bool shown) f) {
+  web.document.addEventListener('visibilitychange', ((web.Event _) => f(web.document.visibilityState == 'visible')).toJS);
+  web.window.addEventListener('online', ((web.Event _) => f(true)).toJS);
+}

@@ -14,6 +14,7 @@ import 'core/store.dart';
 import 'core/wire.dart' if (dart.library.js_interop) 'core/wire_web.dart';
 import 'features/games/look_through.dart';
 import 'features/games/review_page.dart';
+import 'features/settings/home_screen_card.dart';
 import 'features/settings/settings_page.dart';
 import 'features/play/setup_page.dart';
 import 'features/train/train_page.dart';
@@ -30,6 +31,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   Store.it = Store(await SharedPreferences.getInstance());
   Online.it = Online(await SharedPreferences.getInstance(), Store.it);
+  HomeOffer.it = HomeOffer(await SharedPreferences.getInstance());
   LookThrough.it = LookThrough(() => engine, Store.it);
   LicenseRegistry.addLicense(() => Stream.value(const LicenseEntryWithLineBreaks(
     ['Stockfish 19 (stockfish.js 19.0.2)'],
@@ -72,11 +74,14 @@ class Home extends StatefulWidget {
 
 class _HomeState extends State<Home> {
   int _tab = 0;
-  Timer? _ahead;
+  Timer? _ahead, _later;
+  bool _settled = false;
 
   @override
   void dispose() {
     _ahead?.cancel();
+    _later?.cancel();
+    HomeOffer.it?.removeListener(_offerHome);
     Online.it?.started.removeListener(_saysOnline);
     super.dispose();
   }
@@ -95,6 +100,11 @@ class _HomeState extends State<Home> {
         debugPrint('ahead: $e'); // Asked for again when needed.
       }
     });
+    HomeOffer.it?.addListener(_offerHome);
+    _later = Timer(const Duration(seconds: 6), () {
+      _settled = true;
+      _offerHome();
+    });
     Online.it?.started.addListener(_saysOnline);
     // The same here as online: now, on coming back, and before going.
     Online.it?.sync().ignore();
@@ -102,6 +112,21 @@ class _HomeState extends State<Home> {
     // Games brought in and not looked at yet: go on, once the app is up.
     if (LookThrough.it?.waiting ?? false) Timer(const Duration(seconds: 3), () => LookThrough.it?.run().ignore());
   }
+
+  /// Once, on a later visit, and never over a game.
+  void _offerHome() {
+    final o = HomeOffer.it;
+    if (o == null || !mounted || !_settled || o.offered || o.declined || o.way.isEmpty || !_known || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    o.wasOffered();
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      duration: const Duration(seconds: 12),
+      content: const Text('Open it with one tap, also without a connection.'),
+      action: SnackBarAction(label: HomeOffer.name(o.way), onPressed: () => o.add(context)),
+    ));
+  }
+
+  /// There was something here already when the app opened.
+  final _known = HomeOffer.it?.worth ?? false;
 
   /// The app used to keep everything on the device: say what changed, once.
   void _saysOnline() {

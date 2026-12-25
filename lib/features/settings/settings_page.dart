@@ -9,9 +9,10 @@ import '../../ui/paper.dart';
 import '../games/chess_com.dart';
 import '../games/faster_frames.dart';
 import '../games/keep_games.dart';
+import 'home_screen_card.dart';
 import 'saved_online.dart';
 
-const version = '0.9.0';
+const version = '0.10.0';
 
 /// Your Chess.com name, the feel of the board, and what's kept about you.
 class SettingsPage extends StatelessWidget {
@@ -58,6 +59,7 @@ class SettingsPage extends StatelessWidget {
           Text('Light or dark', style: t.titleLarge),
           const SizedBox(height: 10),
           Picks<String>(options: const {'': 'As the device', 'light': 'Light', 'dark': 'Dark'}, chosen: (x) => x == feel.mode, onPick: (x) => s.setFeel(feel.change(mode: x))),
+          const HomeScreenCard(always: true),
           const FasterFrames(),
           const SizedBox(height: 28),
           Text('What’s kept about you', style: t.titleLarge),

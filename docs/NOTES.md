@@ -288,6 +288,32 @@ in the profile's Location, read from the public profile) or link by code, as Due
   Never after Stop saving online.
 - The checks delete what they save, also on the live site.
 
+## Without a connection, and on the home screen
+`web/sw.js` keeps one whole version on the device; `tool/offline.js` fills in
+its version (a hash of all files and headers) and list, run by `serve.js` and
+`deploy.js`. Duel chose against this because a kept copy can be an old one. So:
+- Each time the app opens, the site is asked for `build.json`. The same version:
+  everything comes from the device (quicker, too). Newer: that page comes whole
+  from the site, and the new version is stored behind it. No answer in 2.5 s:
+  from the device. Never files of two versions in one page.
+- A new version takes over only once the app is up (`web/offline.js`), and only
+  if the site didn't change while it was being stored.
+- The app's code and Google's drawing engine differ by browser: what the page
+  really used is what's kept. Until then it isn't called ready.
+- `/api` and Chess.com are never kept. Saving online catches up when the
+  connection returns.
+- To take it away for everyone: ship an `sw.js` that deletes the `ptk-` caches
+  and unregisters. Just leaving it out would keep old copies alive.
+- Checks: `node tool/offline_check.js` (half a minute). Seen in Chromium only;
+  Safari and a real phone not yet.
+
+**Home screen** (`ptk.way()`): Chrome, Edge and Samsung ask by themselves, so one
+press; iPhone, iPad, Safari on a Mac and Firefox on Android get steps in words.
+Nothing inside another app, inside dingodigital.app, or once it's added. The
+words follow the browsers' menus as known in 2026-12, not tried on each device.
+Apple gives the added app storage of its own: it starts empty, and typing the
+Chess.com name brings the training. The steps say so.
+
 ## Hosting
 **Live now** at https://chess.dingodigital.app, Luca's domain for new projects
 (one subdomain each; also
@@ -305,20 +331,12 @@ domain makes its own DNS record. Headers are in `tool/headers.js`, not
 `_headers`. Try both Workers here: `wrangler dev -c` with the two files in
 `build/worker/`.
 
-The first plan, below, has not been used. Its Pages project still lists the
-same address as pending: remove that, or move the address, before using it.
-
-As Duel: Cloudflare Pages on the Darkroom account, project
-`pawn-takes-king`, meant for https://chess.darkroomcamera.app (a name that
-survives renaming the app). `web/` holds only our files; no service worker,
-so the site is always the newest build. `_headers` turns on cross-origin
-isolation for the WebAssembly renderer. CI (`.github/workflows/build.yml`)
-deploys from `main` when the repo has `CLOUDFLARE_API_TOKEN` and
-`CLOUDFLARE_ACCOUNT_ID`. The Pages token can't edit DNS: a new address is
-confirmed once in the Cloudflare dashboard (Pages > project > Custom
-domains). **A cloud session can't run `wrangler pages deploy` itself:** the
-upload uses a one-time token that the session's proxy replaces with the
-saved one (error 8000013). Deploy through CI.
+**Automatic updates** (asked for on the planner; not running yet): the `web` job
+in `.github/workflows/build.yml` runs `tool/deploy.js` when `main` changes. It
+needs the repo secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, and a
+`main` branch. The token must be allowed to edit Workers, and Workers routes and
+DNS of dingodigital.app; Duel's was made for Pages, so it may not be enough. The
+old Pages project `pawn-takes-king` is unused.
 
 A copy to try before the site is up: https://claude.ai/artifact/PB7AEv5WgyadMtrXVtkcvx
 (built with `--no-web-resources-cdn`, the `<base>` tag taken out, the

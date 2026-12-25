@@ -14,6 +14,7 @@ import '../climb/climb_page.dart';
 import '../games/bring_page.dart';
 import '../games/look_through.dart';
 import '../play/play_page.dart';
+import '../settings/home_screen_card.dart';
 import 'exercise_page.dart';
 
 Future<void> trainPack(BuildContext context, {Opening? opening, Phase? phase}) async {
@@ -49,6 +50,7 @@ class TrainPage extends StatelessWidget {
         const _TodayCard(),
         const SizedBox(height: 18),
         const ClimbCard(),
+        const HomeScreenCard(),
         AreaCard(
           Area.mistakes, title: 'Your mistakes',
           text: s.mine.isEmpty ? 'Play a game. What you miss turns into puzzles here.' : due == 0 ? '${s.mine.length} saved, none due today.' : '$due due of ${s.mine.length} saved.',
