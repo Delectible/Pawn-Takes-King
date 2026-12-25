@@ -3,7 +3,7 @@
 Every request, numbered. `[ ]` planned, `[~]` in progress, `[x]` done
 (→ version, date), `[-]` dropped.
 
-## 0.5.0 (requested 2026-12-24, from a user: "Id love to the bar that most platforms use… an explanation of why we are at a certain percentage… where I should attack or defend", not live yet)
+## 0.5.0 (requested 2026-12-24, from a user: "Id love to the bar that most platforms use… an explanation of why we are at a certain percentage… where I should attack or defend", live 2026-12-25)
 
 - [x] **6.1 The bar beside the board** in a look back, with the percentage, on
   every move. → 0.5.0 · 2026-12-25
