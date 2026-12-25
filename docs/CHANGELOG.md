@@ -3,7 +3,7 @@
 Every request, numbered. `[ ]` planned, `[~]` in progress, `[x]` done
 (→ version, date), `[-]` dropped.
 
-## 0.5.1 (requested 2026-12-25: "getting some light stuttering, the red swipe animation kinda cuts midway… I also mean low framerate stuttering, like constantly", not live yet)
+## 0.5.1 (requested 2026-12-25: "getting some light stuttering, the red swipe animation kinda cuts midway… I also mean low framerate stuttering, like constantly", live 2026-12-25)
 
 - [x] **7.1 The red swipe doesn't skip.** Red covers the page, the pages swap
   behind it, and it waits there until the new one is painted. Heavy work starts
