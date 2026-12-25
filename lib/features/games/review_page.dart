@@ -18,6 +18,7 @@ import '../play/play_page.dart';
 import '../play/setup_page.dart';
 import '../play/why_page.dart';
 import 'bring_page.dart';
+import 'faster_frames.dart';
 import 'keep_games.dart';
 import 'look_through.dart';
 
@@ -75,6 +76,7 @@ class _GamesPageState extends State<GamesPage> {
         if (games.length > _show) Align(alignment: Alignment.centerLeft, child: Btn('Show more', () => setState(() => _show += 30), quiet: true)),
         const SizedBox(height: 26),
         const KeepGames(),
+        const FasterFrames(),
       ]);
     },
   );

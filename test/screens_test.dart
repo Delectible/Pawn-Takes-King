@@ -10,6 +10,7 @@ import 'package:pawn_takes_king/core/rules.dart';
 import 'package:pawn_takes_king/core/store.dart';
 import 'package:pawn_takes_king/features/climb/climb_page.dart';
 import 'package:pawn_takes_king/features/climb/rating_chart.dart';
+import 'package:pawn_takes_king/features/games/faster_frames.dart';
 import 'package:pawn_takes_king/features/games/look_through.dart';
 import 'package:pawn_takes_king/features/games/review_page.dart';
 import 'package:pawn_takes_king/features/play/why_page.dart';
@@ -111,6 +112,28 @@ void main() {
     await g.up();
     expect(at.at('e4'), ('p', true));
     await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('faster frames: only where offered, and it says how fast', (t) async {
+    bool? set;
+    Future<void> show(Widget w) => t.pumpWidget(MaterialApp(key: UniqueKey(), theme: Look.day.theme(Brightness.light), home: Scaffold(body: SizedBox(width: 288, child: SingleChildScrollView(child: w)))));
+    await show(const FasterFrames());
+    expect(find.byType(Btn), findsNothing);
+    await show(FasterFrames(offered: true, on: false, set: (v) => set = v));
+    expect(find.text('How fast is it?'), findsNothing);
+    await t.tap(find.text('Turn it on'));
+    expect(set, true);
+    var hz = 0;
+    await show(FasterFrames(offered: true, on: true, set: (v) => set = v, says: () => (hz: hz, shown: 900, late: 4)));
+    await t.tap(find.text('How fast is it?'));
+    await t.pump();
+    expect(find.textContaining('Not known yet'), findsOneWidget);
+    hz = 120;
+    await t.tap(find.text('How fast is it?'));
+    await t.pump();
+    expect(find.text('120 frames a second. 4 of 900 came late.'), findsOneWidget);
+    await t.tap(find.text('Turn it off'));
+    expect(set, false);
   });
 
   testWidgets('no screen draws while nothing happens', (t) async {
