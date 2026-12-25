@@ -182,14 +182,17 @@ void main() {
         ..picked = {'italian'}
         ..name = 'a_rather_long_username_there'
         ..saveYou();
-      expect(o.toAsk, true);
+      expect((o.toStart, asked.length), (true, 0));
+      // The app starts again, with a name from before.
+      await t.pumpWidget(const SizedBox());
+      await t.pumpWidget(const app.App());
+      await t.pumpAndSettle();
+      expect(find.textContaining('is now saved online').hitTestable(), findsOneWidget);
+      expect((o.on, asked.first), (true, s.name));
+      ScaffoldMessenger.of(t.element(find.byType(Scaffold).first)).removeCurrentSnackBar();
       await t.pumpAndSettle();
       await t.tap(find.byTooltip('Settings').hitTestable());
       await t.pumpAndSettle();
-      expect(asked, isEmpty, reason: 'nothing is sent before a yes');
-      await press('Save online');
-      await press('Save online');
-      expect((o.on, asked.first), (true, s.name));
       expect(find.textContaining('Windows computer'), findsOneWidget);
       // Another account: this one is saved, then goes from the device.
       await press('Another account');

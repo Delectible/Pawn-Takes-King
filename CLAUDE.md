@@ -31,7 +31,7 @@ This page wins where they differ.
 
 ## Never
 - Change what the server keeps (`server/players.mjs`) so that trainings already
-  saved can't be read, or send a device's data online without a yes.
+  saved can't be read, or send anything online after someone pressed Stop saving.
 - Show a reason for a move that isn't checked on the board (`explain` in
   `lib/core/judge.dart`): a wrong reason teaches wrong chess.
 - Add a kind of reason (`lib/core/balance.dart`) that

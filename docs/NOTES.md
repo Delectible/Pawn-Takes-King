@@ -272,16 +272,17 @@ in the profile's Location, read from the public profile) or link by code, as Due
 - **Another account:** this one is saved, then goes from the device. **Unlink:**
   the name, its ratings, games and their puzzles go, on every device; the
   training goes on without a name. **Stop:** the copy goes, devices keep theirs.
-- People with a name from before 0.8.0 were told everything stays in the
-  browser, so nothing is sent until they press Save online.
+- Starts by itself as soon as there's a name, also one from before 0.8.0
+  (Luca, 2026-12-25: people wouldn't find a button); that's said once, on home.
+  Never after Stop saving online.
 - The checks delete what they save, also on the live site.
 
 ## Hosting
 **Live now** at https://chess.dingodigital.app, Luca's domain for new projects
-(one subdomain each), and still at the first address,
-https://chess.darkroomcamera.app (also
-pawn-takes-king.darkroomphotoapp.workers.dev). Saved games belong to one
-address: a redirect would leave them behind. A new address drops a few
+(one subdomain each; also
+pawn-takes-king.darkroomphotoapp.workers.dev). The first address,
+chess.darkroomcamera.app, was taken off on 2026-12-25 (Luca). What a browser
+saved there stays in that browser, out of reach until the address is put back. A new address drops a few
 connections in its first hour (seen from cloud sessions only). It's a Cloudflare Worker, as
 Tonight's, since 2026-12-22. Update it from any session with
 `node tool/deploy.js` after a wasm build. The build's files are packed inside

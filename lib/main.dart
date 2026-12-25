@@ -14,6 +14,7 @@ import 'core/store.dart';
 import 'core/wire.dart' if (dart.library.js_interop) 'core/wire_web.dart';
 import 'features/games/look_through.dart';
 import 'features/games/review_page.dart';
+import 'features/settings/settings_page.dart';
 import 'features/play/setup_page.dart';
 import 'features/train/train_page.dart';
 import 'ui/look.dart';
@@ -76,6 +77,7 @@ class _HomeState extends State<Home> {
   @override
   void dispose() {
     _ahead?.cancel();
+    Online.it?.started.removeListener(_saysOnline);
     super.dispose();
   }
 
@@ -93,11 +95,22 @@ class _HomeState extends State<Home> {
         debugPrint('ahead: $e'); // Asked for again when needed.
       }
     });
+    Online.it?.started.addListener(_saysOnline);
     // The same here as online: now, on coming back, and before going.
     Online.it?.sync().ignore();
     onSight((_) => Online.it?.sync().ignore());
     // Games brought in and not looked at yet: go on, once the app is up.
     if (LookThrough.it?.waiting ?? false) Timer(const Duration(seconds: 3), () => LookThrough.it?.run().ignore());
+  }
+
+  /// The app used to keep everything on the device: say what changed, once.
+  void _saysOnline() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      duration: const Duration(seconds: 12),
+      content: Text('Your training is now saved online. Type ${Online.it!.started.value} on any device to open it; so can anyone else who types it.'),
+      action: SnackBarAction(label: 'Settings', onPressed: () => Navigator.push(context, page<void>(const SettingsPage()))),
+    ));
   }
 
   @override

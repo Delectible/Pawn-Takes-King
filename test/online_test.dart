@@ -153,16 +153,21 @@ void main() {
     expect(await a.o.known('fay'), false);
   });
 
-  test('a name from before is asked about, never sent by itself', () async {
+  test('a name from before is saved by itself and said once; not after you stopped it', () async {
     final a = await device();
     a.s.name = 'gus';
+    a.cut = true;
     a.s.addGame(g('1'), []);
-    expect((a.o.toAsk, await a.o.sync()), (true, false));
-    expect(await a.o.known('gus'), false);
+    expect((await a.o.sync(), a.o.toStart, a.o.started.value), (false, true, ''));
+    a.cut = false;
+    expect((await a.o.sync(), a.o.on, a.o.started.value), (true, true, 'gus'));
+    expect(await a.o.known('gus'), true);
     // The key and place are kept over a restart.
-    await a.o.open('gus');
     final again = Online(a.p, Store(a.p), send: a.send);
-    expect((again.on, await again.sync(), again.store.name), (true, true, 'gus'));
+    expect((again.on, await again.sync(), again.store.name, again.started.value), (true, true, 'gus', ''));
+    await again.stop();
+    again.store.saveYou();
+    expect((await again.sync(), again.on), (false, false));
   });
 
   test('a big training goes up and comes back whole', () async {

@@ -39,7 +39,9 @@ class _SavedOnlineState extends State<SavedOnline> {
           Text('Saved online', style: t.titleLarge),
           const SizedBox(height: 4),
           Text(
-            !o.on
+            o.toStart
+                ? 'Not saved online yet: the server didn’t answer. It’s tried again by itself.'
+                : !o.on
                 ? '${o.gone ? 'The online copy was deleted from another device. ' : ''}Off: your training is on this device only.${name.isEmpty ? o.off ? ' To save it online, connect Chess.com first.' : ' Connect Chess.com to have it on every device.' : ''}'
                 : name.isEmpty
                 ? 'On, but no name opens it. Connect Chess.com to have it on your other devices.'
@@ -64,11 +66,16 @@ class _SavedOnlineState extends State<SavedOnline> {
           ],
           if (o.on || name.isNotEmpty) ...[
             const SizedBox(height: 10),
-            Align(alignment: Alignment.centerLeft, child: o.on ? Btn('Stop saving online', o.busy ? null : () => _stop(context), quiet: true) : const SaveOnline()),
+            Align(alignment: Alignment.centerLeft, child: o.on ? Btn('Stop saving online', o.busy ? null : () => _stop(context), quiet: true) : Btn('Save online', o.busy ? null : () => _start(context))),
           ],
         ]);
       },
     );
+  }
+
+  Future<void> _start(BuildContext context) async {
+    if (await Online.it!.open(Store.it.name)) return;
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('The server can’t be reached. Try again in a while.')));
   }
 
   Future<void> _stop(BuildContext context) async {

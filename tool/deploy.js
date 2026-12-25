@@ -1,5 +1,4 @@
-// Puts the built site live at chess.dingodigital.app (and the first address,
-// chess.darkroomcamera.app), as two Cloudflare Workers:
+// Puts the built site live at chess.dingodigital.app, as two Cloudflare Workers:
 //   flutter build web --release --wasm && node tool/deploy.js [--dry]
 // The files travel inside the Workers, already compressed: a cloud session
 // can't upload them separately (docs/NOTES.md, Hosting). A Worker holds 3 MB,
@@ -39,6 +38,6 @@ ${players?"import {DurableObject} from 'cloudflare:workers';import {Players} fro
 const engine=f=>f.startsWith('engine'),outs=[
  pack('pawn-takes-king-engine',all.filter(engine),{workers_dev:false}),
  // The engine goes first: the site asks for it.
- pack('pawn-takes-king',all.filter(f=>!engine(f)),{workers_dev:true,durable_objects:{bindings:[{name:'TRAININGS',class_name:'Trainings'}]},migrations:[{tag:'v1',new_sqlite_classes:['Trainings']}],services:[{binding:'ENGINE',service:'pawn-takes-king-engine'}],routes:['chess.dingodigital.app','chess.darkroomcamera.app'].map(pattern=>({pattern,custom_domain:true}))},true),
+ pack('pawn-takes-king',all.filter(f=>!engine(f)),{workers_dev:true,durable_objects:{bindings:[{name:'TRAININGS',class_name:'Trainings'}]},migrations:[{tag:'v1',new_sqlite_classes:['Trainings']}],services:[{binding:'ENGINE',service:'pawn-takes-king-engine'}],routes:['chess.dingodigital.app'].map(pattern=>({pattern,custom_domain:true}))},true),
 ];
 if(process.argv[2]!=='--dry')for(const cwd of outs)require('child_process').execSync('npx --yes wrangler@4 deploy',{cwd,stdio:['ignore','inherit','inherit'],env:{CLOUDFLARE_API_TOKEN:'proxy-injected',WRANGLER_SEND_METRICS:'false',WRANGLER_HIDE_BANNER:'true',...process.env}});

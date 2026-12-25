@@ -122,7 +122,7 @@ class _BringPageState extends State<BringPage> {
         return false;
       }
       fresh = true;
-    } else if (there && !s.isBare) {
+    } else if (there && s.name.isEmpty && !s.isBare) {
       final pick = await _ask('Found training for $name', 'There’s training on this device too. Add it to what’s saved under $name, or delete it from here and use only what’s saved?', {'Add it': false, 'Only what’s saved': true});
       if (pick == null) return _stay();
       fresh = pick;

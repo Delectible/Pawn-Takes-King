@@ -77,10 +77,9 @@ class ChessComCard extends StatelessWidget {
       return AreaCard(
         Area.games,
         title: s.name,
-        text: c.said ?? 'Chess.com. ${at == null ? 'Not asked yet.' : 'Last asked ${dayAgo(at, s.now())}.'}',
+        text: c.said ?? 'Chess.com. ${at == null ? 'Not asked yet.' : 'Last asked ${dayAgo(at, s.now())}.'}${Online.it?.on ?? false ? ' Your training is saved online.' : ''}',
         child: Wrap(spacing: 8, runSpacing: 8, children: [
           Btn('Get new games', c.busy ? null : c.update, color: Area.games.color),
-          if (Online.it?.toAsk ?? false) const SaveOnline(),
           if (full) ...[
             Btn('Another account', c.busy ? null : open, quiet: true),
             Btn('Unlink', c.busy ? null : () => _forget(context), quiet: true),
@@ -109,23 +108,4 @@ class ChessComCard extends StatelessWidget {
     if (await (Online.it?.unlink() ?? Future.value(true))) return;
     if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('The server can’t be reached, so nothing changed. Try again in a while.')));
   }
-}
-
-/// Starts the online copy for a name that was there before it.
-class SaveOnline extends StatelessWidget {
-  const SaveOnline({super.key});
-  @override
-  Widget build(BuildContext context) => Btn('Save online', Online.it!.busy ? null : () async {
-    final o = Online.it!, name = Store.it.name;
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Save your training online?'),
-        content: Text('Type $name on any device and everything is there: games, puzzles and progress. There’s no password, so anyone who types $name here can open it too. You can stop at any time in the settings.'),
-        actions: [Btn('Not now', () => Navigator.pop(c, false), quiet: true), Btn('Save online', () => Navigator.pop(c, true))],
-      ),
-    );
-    if (!(sure ?? false) || await o.open(name)) return;
-    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('The server can’t be reached. Try again in a while.')));
-  }, quiet: true);
 }

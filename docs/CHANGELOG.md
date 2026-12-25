@@ -11,8 +11,10 @@ Every request, numbered. `[ ]` planned, `[~]` in progress, `[x]` done
 - [x] **10.2 Several accounts:** Another account switches, each with its own
   training; Unlink takes a name off a training. → 0.8.0 · 2026-12-25
 - [x] **10.3 Settings show what's going on:** when it was last saved, which
-  devices have it open, and a way to stop and delete the copy. People from
-  before are asked first. → 0.8.0 · 2026-12-25
+  devices have it open, and a way to stop and delete the copy. It starts by
+  itself and says so. → 0.8.0 · 2026-12-25
+- [x] **10.4 One address:** chess.dingodigital.app; chess.darkroomcamera.app is
+  off. → 2026-12-25
 
 ## 0.7.0 (requested 2026-12-25: "go down the planner on features")
 

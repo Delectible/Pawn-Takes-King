@@ -53,8 +53,11 @@ class Online extends ChangeNotifier {
 
   bool get on => _key.isNotEmpty && !off;
 
-  /// A name was given before there was an online copy: ask first.
-  bool get toAsk => !on && !off && store.name.isNotEmpty;
+  /// There's a name and no online copy yet: it's made at the next chance.
+  bool get toStart => !on && !off && store.name.isNotEmpty;
+
+  /// Started by itself for a name from before 0.8.0: said once, on home.
+  final started = ValueNotifier('');
 
   Timer? _soon;
   DateTime _last = DateTime(2000);
@@ -78,8 +81,8 @@ class Online extends ChangeNotifier {
   }
 
   void _changed() {
-    if (!on) return;
-    if (!_dirty) {
+    if (!on && !toStart) return;
+    if (on && !_dirty) {
       _dirty = true;
       _write();
     }
@@ -89,7 +92,14 @@ class Online extends ChangeNotifier {
   }
 
   /// Makes here and there the same. False when it couldn't: it's tried again.
-  Future<bool> sync() => _alone(_same);
+  Future<bool> sync() async {
+    if (!toStart) return _alone(_same);
+    final name = store.name;
+    _last = DateTime.now();
+    if (!await open(name)) return false;
+    started.value = name;
+    return true;
+  }
 
   Future<bool> _same() async {
     if (!on) return false;
