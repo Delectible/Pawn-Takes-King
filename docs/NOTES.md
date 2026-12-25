@@ -54,8 +54,10 @@ aren't. It turns the screen-reader layer on, which adds work a phone hasn't.
   (a blur, a gradient, a clip) belongs in its list.
 - **`readFen`** replaces the chess package's reader, which wrote the board out
   about 130 times for one position. Anything odd still goes to the package.
-- **Inside the Dingo Digital app** drawing shares the main thread (that page
-  isn't isolated): `--framed` measures that.
+- **Inside the Dingo Digital app** drawing shares the main thread until that
+  page is isolated: `--framed` measures that. Our page sends
+  `Cross-Origin-Resource-Policy: same-site` so it can be (0.5.1; the hub's
+  side comes once every app has it).
 - **Chrome on Android** holds pages to 60 frames a second. Duel has a trial
   that gets 120 (its `web/frames.js`, off by default): not taken over yet.
 - Not measured on a phone yet.

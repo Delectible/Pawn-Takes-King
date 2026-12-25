@@ -21,6 +21,8 @@ Every request, numbered. `[ ]` planned, `[~]` in progress, `[x]` done
   slight shadow below, gentle raising and lowering"). → 0.5.1 · 2026-12-25
 - [x] **7.7 A check of what's drawn**, `tool/smooth_check.js`.
   → 0.5.1 · 2026-12-25
+- [x] **7.8 Ready for a drawing thread inside the Dingo Digital app** (one more
+  header; asked for by the hub, agreed with Luca there). → 0.5.1 · 2026-12-25
 
 ## 0.5.0 (requested 2026-12-24, from a user: "Id love to the bar that most platforms use… an explanation of why we are at a certain percentage… where I should attack or defend", live 2026-12-25)
 

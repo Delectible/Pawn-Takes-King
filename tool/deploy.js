@@ -22,6 +22,7 @@ export default {fetch(req){
  if(!hit)return new Response('Not found',{status:404});
  const [body,type,tag]=hit;
  const h={'Content-Type':type,'ETag':tag,'Cache-Control':path.startsWith('/engine/')?'public, max-age=604800':'no-cache','Cross-Origin-Opener-Policy':'same-origin','Cross-Origin-Embedder-Policy':'credentialless','X-Content-Type-Options':'nosniff','Referrer-Policy':'strict-origin-when-cross-origin','X-Robots-Tag':'noindex','Content-Security-Policy':"frame-ancestors 'self' https://dingodigital.app"};
+ if(type.startsWith('text/html'))h['Cross-Origin-Resource-Policy']='same-site';
  if((req.headers.get('If-None-Match')||'').includes(tag))return new Response(null,{status:304,headers:h});
  return new Response(req.method==='HEAD'?null:body,{headers:{...h,'Content-Encoding':'br'},encodeBody:'manual'});
 }};`);console.log(n,'files',tot,'bytes')
