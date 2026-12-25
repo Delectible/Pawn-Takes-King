@@ -86,6 +86,7 @@ void main() {
       }
     }
     expect({for (final o in openings) o.id}.length, openings.length);
+    expect({for (final o in openings) for (final d in o.drills) '${o.id}/${d.name}'}.length, openings.fold(0, (a, o) => a + o.drills.length));
   });
 
   test('puzzles: legal to the last move, and every opening has some', () {

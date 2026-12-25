@@ -11,7 +11,7 @@ import '../games/faster_frames.dart';
 import '../games/keep_games.dart';
 import 'saved_online.dart';
 
-const version = '0.8.0';
+const version = '0.9.0';
 
 /// Your Chess.com name, the feel of the board, and what's kept about you.
 class SettingsPage extends StatelessWidget {

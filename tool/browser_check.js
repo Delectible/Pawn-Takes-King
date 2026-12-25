@@ -22,7 +22,7 @@ let failed = 0;
     const errors = [], pics = [];
     const { width: w, height: h } = o.viewport, me = `${name}-${Date.now() % 1e6}`;
     p.on('pageerror', e => errors.push(String(e)));
-    p.on('console', m => m.type() === 'error' && errors.push(m.text()));
+    p.on('console', m => m.type() === 'error' && !/static\.cloudflareinsights/.test(m.text()) && errors.push(m.text()));
     const shot = async n => { const d = await p.screenshot({ path: `${out}/${name}-${n}.png` }); pics.push([n, d]); };
     const saved = k => p.evaluate(k => JSON.parse(JSON.parse(localStorage.getItem('flutter.' + k) || 'null') || 'null'), k);
     const moves = async () => ((await saved('current'))?.m || '').split(' ').filter(Boolean).length;
@@ -133,7 +133,7 @@ let failed = 0;
       await mate('h5', 'f7'); await p.waitForTimeout(1500); await shot('g-solved');
       await press('Finish'); await shot('g-finish'); await back();
       await p.mouse.move(w * .7, h * .6); await p.mouse.wheel(0, 500); await p.waitForTimeout(400); await shot('h-train-2');
-      await p.mouse.wheel(0, -999); await p.waitForTimeout(300); await press('Openings'); await shot('i-openings'); await press('Italian Game', 900, true); await shot('i-opening'); await back(); await back();
+      await p.mouse.wheel(0, -999); await p.waitForTimeout(300); await press('Openings'); await shot('i-openings'); await press('Italian Game', 900, true); await shot('i-opening'); await p.mouse.move(w * .7, h * .7); await p.mouse.wheel(0, 700); await p.waitForTimeout(400); await shot('i-opening-2'); await back(); await back();
       // Games from elsewhere: the engine goes over them while you look around.
       await press('Games');
       await press('Connect Chess.com'); await shot('l-bring');

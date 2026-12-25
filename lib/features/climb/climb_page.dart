@@ -236,6 +236,20 @@ class _ClimbPageState extends State<ClimbPage> {
         Text('From your last ${w.games} games.', style: t.bodySmall),
         const SizedBox(height: 6),
         for (final x in words) Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(x, style: t.bodyLarge)),
+        if (w.trend.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text('Your last 20 games against the 20 before', style: t.titleMedium),
+          const SizedBox(height: 4),
+          for (final (better, x) in w.trend)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Padding(padding: const EdgeInsets.only(top: 3), child: Icon(better ? Icons.trending_up : Icons.trending_down, size: 20, color: better ? context.look.good : context.look.bad)),
+                const SizedBox(width: 8),
+                Expanded(child: Text(x, style: t.bodyLarge)),
+              ]),
+            ),
+        ],
       ],
       if (o != null) ...[
         const SizedBox(height: 4),
@@ -272,47 +286,51 @@ class ClimbCard extends StatelessWidget {
 class EndingsPage extends StatelessWidget {
   const EndingsPage(this.ids, {super.key});
   final List<String> ids;
+  Widget _pad(Ending e) => Padding(padding: const EdgeInsets.only(bottom: 6), child: EndingRow(e));
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: areaBar(context, Area.endings, 'Endings'),
     body: ListenableBuilder(
       listenable: Store.it,
       builder: (context, _) {
-        final t = context.type, l = context.look;
-        Widget row(Ending e) {
-          final n = Store.it.plan['end/${e.id}'] ?? 0;
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Sheet(
-              onTap: () => playOn(context, e.fen, white: e.white, ending: e),
-              child: Row(children: [
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(e.name, style: t.titleMedium),
-                    Text(e.idea, style: t.bodySmall),
-                  ]),
-                ),
-                const SizedBox(width: 10),
-                Semantics(label: n > 0 ? 'Done' : e.goal, child: Icon(n > 0 ? Icons.check : Icons.play_arrow, color: n > 0 ? l.good : l.ink)),
-              ]),
-            ),
-          );
-        }
-
+        final t = context.type;
         final rest = endings.where((e) => !ids.contains(e.id));
         return PageColumn(children: [
           Text('Endings to know', style: t.headlineLarge),
           const SizedBox(height: 6),
-          Text('The computer defends as well as it can. Paths are off.', style: t.bodyLarge),
+          Text('The computer defends as well as it can. Paths are off. One you know comes back after some days.', style: t.bodyLarge),
           const SizedBox(height: 16),
-          for (final id in ids) row(endingById(id)!),
+          for (final id in ids) _pad(endingById(id)!),
           if (rest.isNotEmpty) ...[
             const SizedBox(height: 18),
             if (ids.isNotEmpty) ...[Text('The others', style: t.titleLarge), const SizedBox(height: 10)],
-            for (final e in rest) row(e),
+            for (final e in rest) _pad(e),
           ],
         ]);
       },
     ),
   );
+}
+
+/// One ending: play it, done, or time to play it again.
+class EndingRow extends StatelessWidget {
+  const EndingRow(this.e, {super.key});
+  final Ending e;
+  @override
+  Widget build(BuildContext context) {
+    final t = context.type, l = context.look, again = Store.it.endingIsDue(e.id), known = Store.it.endingKnown(e.id) && !again;
+    return Sheet(
+      onTap: () => playOn(context, e.fen, white: e.white, ending: e),
+      child: Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(e.name, style: t.titleMedium),
+            Text(again ? 'Time to play it again. ${e.idea}' : e.idea, style: t.bodySmall),
+          ]),
+        ),
+        const SizedBox(width: 10),
+        Semantics(label: known ? 'Done' : again ? 'Again' : e.goal, child: Icon(known ? Icons.check : again ? Icons.replay : Icons.play_arrow, color: known ? l.good : l.ink)),
+      ]),
+    );
+  }
 }

@@ -5,6 +5,7 @@ import '../../core/balance.dart';
 import '../../core/book.dart';
 import '../../core/engine.dart';
 import '../../core/judge.dart';
+import '../../core/repertoire.dart';
 import '../../core/rules.dart';
 import '../../core/store.dart';
 import '../../main.dart';
@@ -18,6 +19,7 @@ import '../play/game.dart';
 import '../play/play_page.dart';
 import '../play/setup_page.dart';
 import '../play/why_page.dart';
+import '../train/exercise_page.dart';
 import 'bring_page.dart';
 import 'chess_com.dart';
 import 'look_through.dart';
@@ -90,6 +92,9 @@ class _ReviewPageState extends State<ReviewPage> {
   /// How many moves have been played on the board shown.
   late int _at = widget.game.notes.where((n) => n.verdict.isBad).firstOrNull?.ply ?? widget.game.moves.length;
   final _keys = FocusNode();
+
+  /// Where you left a line you're learning.
+  late final _left = widget.game.start != null ? null : leftLine(widget.game.moves, widget.game.white, Store.it.yours);
 
   /// What the engine saw, by how many moves had been played.
   final _seen = <int, Insight>{};
@@ -273,6 +278,17 @@ class _ReviewPageState extends State<ReviewPage> {
                     _at < g.moves.length ? '${_number(_at)} ${pos.san(g.moves[_at])}${pos.whiteToMove == g.white ? '' : ', their move'}' : '${resultWords(g)} after ${(g.moves.length + 1) ~/ 2} moves',
                     style: t.titleLarge,
                   ),
+                if (_left case final x? when x.at == _at) ...[
+                  const SizedBox(height: 12),
+                  Text('Here you left your line', style: t.titleMedium),
+                  const SizedBox(height: 4),
+                  Text('${x.opening.name}, ${x.drill.name}, goes ${_number(_at)} ${pos.san(x.move)}. ${x.drill.idea}', style: t.bodyLarge),
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Btn('Practise this line', () => Navigator.push(context, page<void>(ExercisePage([Exercise.drill(x.opening, x.drill)]))), color: Area.openings.color),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 ..._why(context, pos, seen, note != null && note.verdict.index >= Verdict.slip.index),
                 if (!pos.isOver) ...[
@@ -286,6 +302,10 @@ class _ReviewPageState extends State<ReviewPage> {
                   chosen: (n) => n.ply == _at,
                   onPick: (n) => _go(n.ply),
                 ),
+                if (_left case final x? when x.at != _at) ...[
+                  const SizedBox(height: 14),
+                  Align(alignment: Alignment.centerLeft, child: Btn('Where you left your line', () => _go(x.at), quiet: true)),
+                ],
               ]),
               foot: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                 IconButton(tooltip: 'Start', icon: const Icon(Icons.first_page), onPressed: _at == 0 ? null : () => _go(0)),

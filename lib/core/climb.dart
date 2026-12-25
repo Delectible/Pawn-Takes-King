@@ -114,7 +114,9 @@ String marksOf(Pos p, MoveNote n, String played) {
 /// the paths help you there.
 class Weak {
   Weak(Store s) {
-    for (final g in s.brought.where((g) => g.looked && g.marks != null).take(60)) {
+    final all = s.brought.where((g) => g.looked && g.marks != null).take(60).toList();
+    trend = trendOf([for (final g in all) g.marks!]);
+    for (final g in all) {
       games++;
       if (g.result == 'lost') {
         lost++;
@@ -131,6 +133,26 @@ class Weak {
   static const enough = 10;
   int games = 0, lost = 0, lostOnTime = 0, mistakes = 0;
   final marks = <String, int>{};
+
+  /// What changed, better or worse, from the 20 games before to the last 20.
+  late final List<(bool, String)> trend;
+
+  /// [marks] by game, newest first. Only a change too big to be luck is said:
+  /// twice what chance alone would swing.
+  static List<(bool, String)> trendOf(List<List<String>> marks) {
+    if (marks.length < 40) return const [];
+    int count(int from, bool Function(String) f) => marks.skip(from).take(20).expand((m) => m).where(f).length;
+    return [
+      for (final (what, f) in <(String, bool Function(String))>[
+        ('Mistakes', (_) => true),
+        ('Pieces left to be taken', (m) => m.contains('h')),
+        ('Missed mates', (m) => m.contains('x')),
+        ('Pieces you could have won', (m) => m.contains('c')),
+      ])
+        if ((count(0, f), count(20, f)) case (final now, final then) when (now - then) * (now - then) >= 4 * (now + then) && now != then)
+          (now < then, '$what: $now, before that $then.'),
+    ];
+  }
 
   /// Why [x] comes first: the thing it works on that happened most.
   String? reason(ClimbStep x) {

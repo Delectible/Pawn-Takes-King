@@ -673,10 +673,21 @@ class Store extends ChangeNotifier {
     saveYou();
   }
 
+  /// Won or held without help. It comes back on the same days as the lines;
+  /// playing it again before that changes nothing.
   void endingDone(String id) {
+    final again = !endingKnown(id) || endingIsDue(id);
     plan['end/$id'] = (plan['end/$id'] ?? 0) + 1;
-    saveYou();
+    again ? drilled('end/$id', true) : saveYou();
   }
+
+  /// One you knew went wrong: it's back tomorrow.
+  void endingMissed(String id) {
+    if (endingKnown(id)) drilled('end/$id', false);
+  }
+
+  bool endingKnown(String id) => (plan['end/$id'] ?? 0) > 0;
+  bool endingIsDue(String id) => endingKnown(id) && drillIsDue('end/$id');
 
   /// Another round: the counted steps start over, endings and lines stay.
   void newRound(int from) {

@@ -3,6 +3,19 @@
 Every request, numbered. `[ ]` planned, `[~]` in progress, `[x]` done
 (→ version, date), `[-]` dropped.
 
+## 0.9.0 (requested 2026-12-25: "continue with the planner")
+
+- [x] **11.1 Endings come back** after some days, like lines and puzzles, and
+  tomorrow when one goes wrong. → 0.9.0 · 2026-12-25
+- [x] **11.2 Each opening has its endings** to play out, on its own page.
+  → 0.9.0 · 2026-12-25
+- [x] **11.3 Better or worse?** Your last 20 games against the 20 before, said
+  only when it's more than luck. → 0.9.0 · 2026-12-25
+- [x] **11.4 Where you left your line**, in a look back, and what the line plays
+  there. → 0.9.0 · 2026-12-25
+- [x] **11.5 Twenty-two more lines**, 66 in all, for replies you meet often.
+  → 0.9.0 · 2026-12-25
+
 ## 0.8.0 (requested 2026-12-25: "store it on the server and dish it back out based on their chess.com account"; "maximize convenience but allow breaking the association… easy and transparent about what's happening")
 
 - [x] **10.1 Saved online under your Chess.com name:** type it on any device and

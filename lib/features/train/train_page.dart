@@ -41,8 +41,8 @@ class TrainPage extends StatelessWidget {
     builder: (context, _) {
       final s = Store.it, t = context.type, due = s.due.length, yours = s.yours, march = marchOf(s.solved), n = due > 10 ? 10 : due;
       final lines = [for (final o in yours) for (final d in o.drills) if (s.drillIsDue('${o.id}/${d.name}')) Exercise.drill(o, d)];
-      final known = endings.where((e) => (s.plan['end/${e.id}'] ?? 0) > 0).length;
-      final ending = endings.where((e) => (s.plan['end/${e.id}'] ?? 0) == 0).firstOrNull;
+      final known = endings.where((e) => s.endingKnown(e.id)).length, again = endings.where((e) => s.endingIsDue(e.id)).toList();
+      final ending = again.firstOrNull ?? endings.where((e) => !s.endingKnown(e.id)).firstOrNull;
       return PageColumn(children: [
         const TabTitle('Train'),
         const SizedBox(height: 12),
@@ -63,8 +63,8 @@ class TrainPage extends StatelessWidget {
         ),
         AreaCard(
           Area.endings, title: 'Endings', onTap: () => Navigator.push(context, page<void>(const EndingsPage([]))),
-          text: '$known of ${endings.length} known. Play them out against best defence.',
-          go: ending == null ? null : 'Play one', onGo: () => playOn(context, ending!.fen, white: ending.white, ending: ending),
+          text: '$known of ${endings.length} known. ${again.isEmpty ? 'Play them out against best defence.' : '${again.length} to repeat.'}',
+          go: ending == null ? null : again.isEmpty ? 'Play one' : 'Repeat one', onGo: () => playOn(context, ending!.fen, white: ending.white, ending: ending),
         ),
         AreaCard(
           Area.puzzles, title: 'Puzzles', text: 'Close to your level, now ${s.rating}.', go: 'Start 8', onGo: () => trainPack(context),
@@ -205,6 +205,10 @@ class OpeningPage extends StatelessWidget {
           Text(o.ending, style: t.bodyLarge),
           const SizedBox(height: 10),
           Align(alignment: Alignment.centerLeft, child: Btn('Train ending puzzles', () => trainPack(context, opening: o, phase: Phase.ending))),
+          const SizedBox(height: 14),
+          Text('Play out the endings to know', style: t.titleMedium),
+          const SizedBox(height: 8),
+          for (final e in endingsFor(o)) Padding(padding: const EdgeInsets.only(bottom: 6), child: EndingRow(e)),
           const SizedBox(height: 26),
           Text('Traps and tactics', style: t.titleLarge),
           const SizedBox(height: 6),

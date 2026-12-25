@@ -441,7 +441,7 @@ class _End extends StatelessWidget {
         if (clean) const Crown(size: 48),
       ]),
       const SizedBox(height: 4),
-      Text('${game.how}. ${ok && !clean ? 'Once more without help, and it counts.' : ok ? '' : e.idea}', style: t.bodyLarge),
+      Text('${game.how}. ${ok && !clean ? 'Once more without help, and it counts.' : ok ? 'It comes back in a while, so it sticks.' : e.idea}', style: t.bodyLarge),
       const SizedBox(height: 14),
       Btn(clean ? 'Back to your endings' : 'Try it again', () => clean ? Navigator.pop(context) : Navigator.pushReplacement(context, page<void>(PlayPage(white: e.white, level: game.level, from: e.fen, ending: e))), color: Look.red),
     ]);

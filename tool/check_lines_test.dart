@@ -17,9 +17,17 @@ void main() {
           var p = Pos.start();
           for (final m in d.moves) {
             if (p.whiteToMove == o.white) {
-              final best = (await e.analyse(p.fen, depth: 13)).first;
-              final next = (await e.analyse(p.play(m).fen, depth: 12)).first;
-              final drop = winChance(best.cp) - winChance(-next.cp);
+              // A quick look; what it doubts gets a long one.
+              var drop = 0.0;
+              var best = (await e.analyse(p.fen, depth: 13)).first;
+              for (final depth in [13, 20]) {
+                if (depth > 13) best = (await e.analyse(p.fen, depth: depth)).first;
+                final next = (await e.analyse(p.play(m).fen, depth: depth - 1)).first;
+                drop = winChance(best.cp) - winChance(-next.cp);
+                if (drop <= 6) break;
+                // ignore: avoid_print
+                print('${o.name} / ${d.name}: ${p.san(m)} costs ${drop.toStringAsFixed(1)} at depth $depth');
+              }
               if (drop > 6) {
                 bad.add('${o.name} / ${d.name}: ${p.san(m)} costs ${drop.toStringAsFixed(1)} (best ${p.san(best.move)})');
               }

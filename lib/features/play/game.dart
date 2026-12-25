@@ -460,6 +460,7 @@ class Game extends ChangeNotifier {
     _recorded = true;
     if (ending case final e?) {
       passed = result == (e.win ? 'won' : 'drawn');
+      if (!passed) store.endingMissed(e.id);
       if (passed && !helped) store.endingDone(e.id);
       return;
     }

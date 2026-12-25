@@ -143,6 +143,50 @@ void main() {
   });
 
   for (final e in sizes.entries) {
+    testWidgets('endings to repeat, a trend, and where you left your line: ${e.key}', (t) async {
+      await open(t, e.value);
+      final s = Store.it, nav = t.state<NavigatorState>(find.byType(Navigator).first);
+      GameRecord g(int i, List<String> marks) => GameRecord(
+        id: 'b$i', at: DateTime(2026, 3, 1).subtract(Duration(days: i)), white: true, level: 0, moves: uciLine('e4 e5 Nf3 Nc6 Bc4 Bc5 Ng5 Nh6'), result: 'lost',
+        opening: 'Italian Game', notes: [], from: 'file', marks: marks,
+      );
+      s
+        ..plan = {'end/queen': 1}
+        ..brought = [for (var i = 0; i < 40; i++) g(i, i < 20 ? (i < 4 ? ['mh'] : []) : ['mh'])]
+        ..tell(900);
+      await t.pumpAndSettle();
+      Future<void> see(Finder f) async {
+        await t.scrollUntilVisible(f, 80, scrollable: find.byType(Scrollable).last);
+        await t.ensureVisible(f);
+        await t.pumpAndSettle();
+        expect(f, findsOneWidget);
+      }
+
+      nav.push(app.page<void>(const EndingsPage([]))).ignore();
+      await t.pumpAndSettle();
+      await see(find.textContaining('Time to play it again'));
+      nav.pop();
+      await t.pumpAndSettle();
+      nav.push(app.page<void>(const ClimbPage())).ignore();
+      await t.pumpAndSettle();
+      await see(find.text('Pieces left to be taken: 4, before that 20.'));
+      nav.pop();
+      await t.pumpAndSettle();
+      nav.push(app.page<void>(OpeningPage(openings.first))).ignore();
+      await t.pumpAndSettle();
+      await see(find.text('Rook and pawn: win'));
+      nav.pop();
+      await t.pumpAndSettle();
+      nav.push(app.page<void>(ReviewPage(game: s.brought.first))).ignore();
+      await t.pumpAndSettle();
+      await see(find.text('Where you left your line'));
+      await t.tap(find.text('Where you left your line'));
+      await t.pumpAndSettle();
+      await see(find.text('Here you left your line'));
+      expect(find.textContaining('goes 4. c3'), findsOneWidget);
+      nav.pop();
+      await t.pumpAndSettle();
+    });
     testWidgets('saved online: on, another account, unlinked, stopped: ${e.key}', (t) async {
       await open(t, e.value);
       final s = Store.it, asked = <String>[];

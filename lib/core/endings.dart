@@ -1,3 +1,5 @@
+import 'repertoire.dart';
+
 /// An ending to play out against best defence.
 class Ending {
   const Ending(this.id, this.name, this.fen, this.idea, {this.white = true, this.win = true});
@@ -32,6 +34,12 @@ const endings = [
   Ending('queenpawn', 'Queen against a pawn', '8/8/8/8/8/8/3pk3/K6Q w - - 0 1',
       'Check until their king has to stand in front of the pawn. Each time it does, your king comes a step closer.'),
 ];
+
+/// Two or three to play out for an opening, by the endings it tends to give: a
+/// rule of thumb, as the themes are.
+List<Ending> endingsFor(Opening o) => [
+  for (final t in o.endThemes) ...switch (t) { 'rookEndgame' => const ['lucena', 'philidor'], 'pawnEndgame' => const ['pawn', 'hold'], _ => const <String>[] },
+].take(3).map((id) => endingById(id)!).toList();
 
 Ending? endingById(String? id) {
   for (final e in endings) {

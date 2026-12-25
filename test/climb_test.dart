@@ -8,6 +8,7 @@ import 'package:pawn_takes_king/core/climb.dart';
 import 'package:pawn_takes_king/core/endings.dart';
 import 'package:pawn_takes_king/core/net.dart' show NetFail;
 import 'package:pawn_takes_king/core/puzzles.dart';
+import 'package:pawn_takes_king/core/repertoire.dart';
 import 'package:pawn_takes_king/core/rules.dart';
 import 'package:pawn_takes_king/core/store.dart';
 import 'package:pawn_takes_king/features/games/look_through.dart';
@@ -131,6 +132,65 @@ void main() {
     expect([t.stage, t.plan], [s.stage, s.plan]);
     s.newRound(600);
     expect(s.plan, {'end/queen': 1});
+  });
+
+  test('an ending comes back after some days, sooner when it goes wrong', () async {
+    var now = DateTime(2026, 5, 1, 12);
+    SharedPreferences.setMockInitialValues({});
+    final s = Store(await SharedPreferences.getInstance(), now: () => now);
+    s.endingMissed('pawn');
+    expect((s.endingKnown('pawn'), s.endingIsDue('pawn')), (false, false), reason: 'never known');
+    s
+      ..endingDone('pawn')
+      ..endingDone('pawn');
+    expect((s.endingKnown('pawn'), s.endingIsDue('pawn'), s.drillBox['end/pawn']), (true, false, 1), reason: 'twice in a row counts once');
+    now = DateTime(2026, 5, 2, 13);
+    expect(s.endingIsDue('pawn'), true);
+    s.endingDone('pawn');
+    now = DateTime(2026, 5, 4);
+    expect(s.endingIsDue('pawn'), false);
+    s.endingMissed('pawn');
+    now = DateTime(2026, 5, 5, 1);
+    expect(s.endingIsDue('pawn'), true);
+    // Known from before 0.9.0: no day was kept, so it's time.
+    s.plan['end/queen'] = 1;
+    expect(s.endingIsDue('queen'), true);
+  });
+
+  test('every opening has endings to play out', () {
+    for (final o in openings) {
+      expect(endingsFor(o).length, inInclusiveRange(2, 3), reason: o.name);
+    }
+  });
+
+  test('a trend is said only when it is more than luck', () {
+    List<List<String>> games(int now, int then, [String m = 'mh']) => [
+      for (final n in [now, then]) for (var i = 0; i < 20; i++) [for (var k = i; k < n; k += 20) m],
+    ];
+    expect(Weak.trendOf(games(5, 20)), [(true, 'Mistakes: 5, before that 20.'), (true, 'Pieces left to be taken: 5, before that 20.')]);
+    expect(Weak.trendOf(games(20, 5, 'o')), [(false, 'Mistakes: 20, before that 5.')]);
+    expect(Weak.trendOf(games(10, 14)), isEmpty);
+    expect(Weak.trendOf(games(0, 0)), isEmpty);
+    expect(Weak.trendOf(games(5, 20).take(39).toList()), isEmpty);
+  });
+
+  group('where you left your line', () {
+    final yours = [openingById('italian')!, openingById('sicilian')!];
+    ({Opening opening, Drill drill, int at, String move})? of(String san, {bool white = true}) => leftLine(uciLine(san), white, yours);
+
+    test('you did, and it says what the line plays', () {
+      final x = of('e4 e5 Nf3 Nc6 Bc4 Bc5 Ng5 Nh6')!;
+      expect((x.opening.id, x.at, x.move), ('italian', 6, 'c2c3'));
+      final y = of('e4 c5 Nf3 d6 d4 cxd4 Nxd4 e5 Nb5 a6', white: false)!;
+      expect((y.opening.id, y.at, y.move), ('sicilian', 7, 'g8f6'));
+    });
+    test('quiet when they left it, when another line goes that way, too early, or never', () {
+      expect(of('e4 e5 Nf3 Nc6 Bc4 h6 d3'), null);
+      expect(of('e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d4 exd4 cxd4'), null);
+      expect(of('e4 e5 d4 exd4'), null);
+      expect(of('d4 d5 c4 e6 Nc3 Nf6'), null);
+      expect(of(openingById('italian')!.drills.first.san), null);
+    });
   });
 
   group('what can be told about a mistake', () {

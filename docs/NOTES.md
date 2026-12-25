@@ -219,6 +219,17 @@ opening tends to give (`endThemes`): that link is a rule of thumb.
 The ideas, plans and endings are written by Claude; the moves are checked
 by Stockfish (none costs over 6 points), the words by nobody yet.
 
+- **Endings** return on the days lines do (`endingIsDue`, under `end/<id>` in
+  the same lists). Winning one early counts once.
+- **Openings to endings** (`endingsFor`): by `endThemes`, a rule of thumb.
+- **`leftLine`:** only yours to have left, after two moves each, and never when
+  another line you're learning goes that way. The wording doesn't call your
+  move bad: that's the engine's to say.
+- **The trend** (`Weak.trendOf`): 20 games against 20, said only at two standard
+  deviations of a count; most pairs of 20 say nothing, on purpose.
+- **Lines check:** a move that seems to cost over 6% gets a second look at depth
+  20; the first look alone flagged a sound main line (French, Tarrasch).
+
 ## Data (all bundled; only games you ask for are fetched)
 - Puzzles: Lichess database, CC0. `tool/build_puzzles.py` (4,386 out of the
   first 900,000; popularity 88+, 500+ plays, rated 400 to 2300).
