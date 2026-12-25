@@ -8,13 +8,17 @@ import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pawn_takes_king/core/book.dart';
 import 'package:pawn_takes_king/core/engine.dart';
+import 'package:pawn_takes_king/core/ends.dart';
+import 'package:pawn_takes_king/core/human.dart';
 import 'package:pawn_takes_king/core/judge.dart';
 import 'package:pawn_takes_king/core/puzzles.dart';
 import 'package:pawn_takes_king/core/repertoire.dart';
 import 'package:pawn_takes_king/core/rules.dart';
 import 'package:pawn_takes_king/core/store.dart';
 import 'package:pawn_takes_king/core/today.dart';
+import 'package:pawn_takes_king/features/games/look_through.dart';
 import 'package:pawn_takes_king/features/play/game.dart';
+import 'package:pawn_takes_king/features/train/exercise_page.dart';
 import 'package:pawn_takes_king/ui/look.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -28,7 +32,9 @@ String fenOf(Map<String, (String, bool)> men, {required bool white}) {
     for (var r = 7; r >= 0; r--)
       [for (var f = 0; f < 8; f++) if (men[sq(f, r)] case (final p, final w)?) w ? p.toUpperCase() : p else '1'].join(),
   ];
-  return '${rows.join('/')} ${white ? 'w' : 'b'} - - 0 1';
+  // Empty squares counted together: 11111 is refused, and the board is empty.
+  final board = rows.join('/').replaceAllMapped(RegExp('1+'), (m) => '${m[0]!.length}');
+  return '$board ${white ? 'w' : 'b'} - - 0 1';
 }
 
 void main() {
@@ -193,7 +199,7 @@ void main() {
     final lines = [l('e2e4', 40), l('d2d4', 30), l('g2g4', -120), l('f2f3', -160)];
     int odd(double loose) {
       final r = Random(3);
-      return [for (var i = 0; i < 400; i++) pickLoosely(lines, loose, r)].where((m) => m == 'g2g4' || m == 'f2f3').length;
+      return [for (var i = 0; i < 400; i++) pickLikePerson(Pos.start(), lines, loose, r)].where((m) => m == 'g2g4' || m == 'f2f3').length;
     }
     expect(odd(260), greaterThan(100));
     expect(odd(45), lessThan(30));
@@ -536,5 +542,89 @@ void main() {
         }
       }
     }
+  });
+
+  group('where a path ends', () {
+    List<String> said(Map<String, (String, bool)> a, Map<String, (String, bool)> b, {bool you = true}) =>
+        changes(Pos(fenOf(a, white: true)), Pos(fenOf(b, white: true)), you: you);
+    const kings = {'g1': ('k', true), 'g8': ('k', false)};
+    // Each fact once where it's true, once where it isn't.
+    test('queens off', () {
+      final both = {...kings, 'd1': ('q', true), 'd8': ('q', false)};
+      expect(said(both, kings), contains('The queens are off.'));
+      expect(said(both, {...kings, 'd1': ('q', true)}), isNot(contains('The queens are off.')));
+      expect(said(kings, kings), isEmpty);
+    });
+    test('a passed pawn', () {
+      final a = {...kings, 'd4': ('p', true), 'e7': ('p', false)};
+      expect(said(a, {...kings, 'd5': ('p', true)}), contains('You have a passed pawn on d5.'));
+      expect(said(a, {...kings, 'd5': ('p', true)}, you: false), contains('They have a passed pawn on d5.'));
+      expect(said(a, {...kings, 'd5': ('p', true), 'e7': ('p', false)}).join(), isNot(contains('passed')));
+      // Passed before, only further on now.
+      expect(said({...kings, 'd4': ('p', true)}, {...kings, 'd6': ('p', true)}).join(), isNot(contains('passed')));
+    });
+    test('castled', () {
+      final a = Pos('r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1');
+      expect(changes(a, a.play('e1g1'), you: true), contains('Your king has castled.'));
+      expect(changes(a, a.play('e1c1'), you: false), contains('Their king has castled.'));
+      final walked = ['e1f1', 'e8d8', 'f1g1', 'd8e8'].fold(a, (p, m) => p.play(m));
+      expect(changes(a, walked, you: true).join(), isNot(contains('castled')));
+    });
+    test('pawns in front of the king', () {
+      final q = {...kings, 'd1': ('q', true), 'd8': ('q', false), 'a2': ('p', true), 'a7': ('p', false)};
+      final a = {...q, 'g7': ('p', false), 'h7': ('p', false), 'g2': ('p', true)};
+      expect(said(a, {...q, 'g2': ('p', true)}), contains('Their king has no pawns in front of it.'));
+      expect(said(a, {...q, 'g2': ('p', true), 'h6': ('p', false)}).join(), isNot(contains('in front')));
+    });
+    test('two pawns on a file, and an open one', () {
+      final r = {...kings, 'a1': ('r', true)};
+      final a = {...r, 'c2': ('p', true), 'd2': ('p', true), 'c7': ('p', false), 'd7': ('p', false)};
+      final b = {...r, 'c2': ('p', true), 'c3': ('p', true), 'c7': ('p', false)};
+      expect(said(a, b), containsAll(['You have two pawns on the c-file.', 'The d-file is open.']));
+      expect(said(a, a), isEmpty);
+      expect(said({...a}..remove('a1'), {...b}..remove('a1')).join(), isNot(contains('open')), reason: 'no rook to use it');
+    });
+    test('pieces traded', () {
+      final a = {...kings, 'c3': ('n', true), 'c6': ('n', false)};
+      expect(said(a, kings), contains('Each side has one piece fewer.'));
+      expect(said(a, {...kings, 'c3': ('n', true)}).join(), isNot(contains('fewer')));
+    });
+    test('never in the middle of an exchange', () {
+      final p = ['e2e4', 'e7e5', 'g1f3', 'b8c6'].fold(Pos.start(), (p, m) => p.play(m));
+      final end = endOf(p, ['d2d4', 'e5d4', 'f3d4', 'c6d4', 'd1d4', 'd7d6', 'b1c3', 'g8f6'])!;
+      expect(end.at('d6'), ('p', false));
+      expect(end.at('c3'), ('n', true), reason: 'the last calm one with a move after it');
+      expect(endOf(p, ['d2d4', 'e5d4', 'f3d4', 'c6d4']), null);
+    });
+  });
+
+  test('a person takes back, and overlooks a quiet knight jump more than a hanging queen', () {
+    final p = ['e2e4', 'd7d5', 'e4d5'].fold(Pos.start(), (p, m) => p.play(m));
+    final before = ['e2e4', 'd7d5'].fold(Pos.start(), (p, m) => p.play(m));
+    final r = Random(1), lines = [l('g8f6', 0), l('d8d5', -40), l('c7c6', -60)];
+    final back = [for (var i = 0; i < 200; i++) pickLikePerson(p, lines, 110, r, last: before.move('e4d5'))].where((m) => m == 'd8d5').length;
+    expect(back, greaterThan(180));
+    // Two ways to lose a queen: to a pawn next to it, or to a fork far off.
+    final q = Pos('4k3/8/8/4p3/8/8/3Q4/4K2n w - - 0 1');
+    expect(hardToSee(q.otherSide, q.otherSide.move('e5e4')!), lessThan(hardToSee(q.otherSide, q.otherSide.move('h1f2')!)));
+  });
+
+  test('a puzzle goes on while only one move will do, and old ones still open', () async {
+    SharedPreferences.setMockInitialValues({});
+    final p = await SharedPreferences.getInstance(), s = Store(p);
+    final x = MyPuzzle(id: 'a', fen: Pos.start().fen, accept: const ['e2e4'], pv: const ['e2e4'], played: 'a2a3', phase: Phase.opening, due: s.now());
+    final two = MyPuzzle(id: 'b', fen: Pos.start().fen, accept: const ['e2e4', 'd2d4'], pv: const ['e2e4'], played: 'a2a3', phase: Phase.opening, due: s.now());
+    expect(MyPuzzle.of(x.json).on, null);
+    s.mine = [x, two];
+    final at1 = Pos.start().play('e2e4'), at2 = at1.play('e7e5'), at3 = at2.play('g1f3'), at4 = at3.play('b8c6');
+    final e = FakeEngine({at1.fen: [l('e7e5', 0)], at2.fen: [l('g1f3', 200), l('a2a3', 0)], at3.fen: [l('b8c6', 0)], at4.fen: [l('f1b5', 40), l('f1c4', 30)]});
+    final k = LookThrough(() => e, s);
+    expect(k.waiting, true);
+    await k.run();
+    expect(x.on, ['e7e5', 'g1f3']);
+    expect(two.on, isEmpty);
+    expect(k.waiting, false);
+    expect(Store(p).mine.isEmpty || Store(p).mine.first.on!.length == 2, true);
+    expect(Exercise.mine(x).moves, ['e2e4', 'e7e5', 'g1f3']);
   });
 }

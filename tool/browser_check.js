@@ -175,7 +175,7 @@ let failed = 0;
       const g = await saved('current');
       if (g?.e !== 'hold' || !g.m) throw Error(`${name}: ending ${JSON.stringify(g)}`);
       // A real threat, then a real trap (Blackburne: Nxe5 looks free).
-      for (const [help, m, n] of [['off', 'e2e4 e7e5 a2a3 f8c5 h2h3 d8h4', 'j-mate-threat'], ['trap', 'e2e4 e7e5 g1f3 b8c6 f1c4 c6d4', 'k-real-trap']]) {
+      for (const [help, m, n] of [['off', 'e2e4 e7e5 a2a3 f8c5 h2h3 d8h4', 'j-mate-threat'], ['trap', 'e2e4 e7e5 g1f3 b8c6 f1c4 c6d4', 'k-real-trap'], ['paths', 'e2e4 e7e5 g1f3 b8c6 f1c4 g8f6', 'k-path']]) {
         await p.evaluate(([help, m]) => {
           const get = k => JSON.parse(JSON.parse(localStorage.getItem('flutter.' + k))), put = (k, v) => localStorage.setItem('flutter.' + k, JSON.stringify(JSON.stringify(v)));
           put('you', { ...get('you'), help });
@@ -184,7 +184,13 @@ let failed = 0;
         await p.reload(); await ready();
         await press('Carry on', 3200);
         if (help === 'off') { await press('Their plan', 1500); if (!await find('They want Qxf2#. Checkmate.')) throw Error(`${name}: the mate wasn't named`); }
-        else if (!await find('One of these is a trap. Which?')) console.log(name, 'no trap found in time');
+        else if (help === 'paths') {
+          // Open the first path: where it ends up.
+          const at = await p.evaluate(() => { const r = [...document.querySelectorAll('flt-semantics')].filter(e => /(Even|Better|Worse) /.test(e.getAttribute('aria-label') || e.textContent)).map(e => e.getBoundingClientRect()).filter(r => r.height > 30 && r.height < 120)[0]; return r && [r.x + r.width / 2, r.y + 20]; });
+          if (!at) throw Error(`${name}: no path to open`);
+          await p.mouse.click(...at); await p.waitForTimeout(900);
+          if (!await find('Watch it')) throw Error(`${name}: the path didn't open`);
+        } else if (!await find('One of these is a trap. Which?')) console.log(name, 'no trap found in time');
         await shot(n);
       }
     } catch (e) {

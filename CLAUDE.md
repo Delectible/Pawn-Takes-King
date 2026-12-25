@@ -36,6 +36,8 @@ This page wins where they differ.
   `tool/check_reasons_test.dart` hasn't passed.
 - Change the shape of what's saved (`lib/core/store.dart`) without still
   reading the old one: games live only on the player's device.
+- Say what changes at the end of a path (`lib/core/ends.dart`) without a test
+  where it's true and one where it isn't.
 - Teach a line that `tool/check_lines_test.dart` hasn't passed.
 - Add an ending that `tool/check_endings_test.dart` hasn't passed.
 - Edit `lib/ui/art.dart` or the first picture in `web/index.html` by hand:

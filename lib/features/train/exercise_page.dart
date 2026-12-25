@@ -19,7 +19,7 @@ import '../play/why_page.dart';
 class Exercise {
   Exercise.mine(MyPuzzle p, {this.step})
     : mine = p, pack = null, drillKey = null,
-      fen = p.fen, moves = [p.accept.first], accept = p.accept, youStart = true,
+      fen = p.fen, moves = [p.accept.first, ...?p.on], accept = p.accept, youStart = true,
       title = 'From your game',
       after = 'In the game you played ${Pos(p.fen).san(p.played)}.';
   Exercise.pack(PackPuzzle p, {this.step})
@@ -125,7 +125,7 @@ class _ExercisePageState extends State<ExercisePage> {
   void _move(String m) {
     if (!_yours) return;
     final want = _x.moves[_ply], next = _pos.play(m);
-    final ok = m == want || _x.accept.contains(m) || (_x.pack != null && next.isMate);
+    final ok = m == want || (_ply == 0 && _x.accept.contains(m)) || (_x.drillKey == null && next.isMate);
     setState(() {
       _wrong = null;
       if (!ok) {
@@ -133,7 +133,7 @@ class _ExercisePageState extends State<ExercisePage> {
         _wrong = m;
         _say = _x.drillKey != null
             ? 'Playable or not, this line goes ${_pos.san(want)}.'
-            : m == _x.mine?.played
+            : _ply == 0 && m == _x.mine?.played
             ? '${_pos.san(m)} is what you played in the game. Look for something better.'
             : '${_pos.san(m)} isn’t it. Try again.';
         if (_x.drillKey != null) _hint = 2;
@@ -170,7 +170,7 @@ class _ExercisePageState extends State<ExercisePage> {
     final t = context.type, l = context.look;
     if (_finished) return _summary(context);
     final want = _yours ? _x.moves[_ply] : null;
-    final prompt = _x.drillKey != null ? 'Play the next move of the line' : '${_x.white ? 'White' : 'Black'} to move. Find the best move';
+    final prompt = _x.drillKey != null ? 'Play the next move of the line' : _ply > (_x.youStart ? 0 : 1) ? 'Right. And now?' : '${_x.white ? 'White' : 'Black'} to move. Find the best move';
     return Scaffold(
       appBar: areaBar(context, _x.area, _x.title, actions: [
         Padding(padding: const EdgeInsets.only(right: 16), child: Text('${_i + 1} of ${widget.items.length}', style: t.titleMedium!.copyWith(color: const Color(0xFFFFF7E9)))),
@@ -194,7 +194,7 @@ class _ExercisePageState extends State<ExercisePage> {
               Text(_missed ? 'Got there' : _x.drillKey != null ? 'Line learnt' : 'Solved', style: t.titleLarge!.copyWith(color: _missed ? l.words[1] : l.good)),
               const SizedBox(height: 6),
               Text(_x.after, style: t.bodyLarge),
-              if (_x.mine case final p? when p.pv.length > 1) ...[
+              if (_x.mine case final p? when p.pv.length > 1 && (p.on ?? const []).isEmpty) ...[
                 const SizedBox(height: 6),
                 Text('It could go on: ${_sans(p).join(' ')}', style: t.bodyMedium),
               ],

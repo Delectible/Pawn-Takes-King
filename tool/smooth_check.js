@@ -92,7 +92,7 @@ const hook = `;(() => { const G = self.WebGL2RenderingContext, O = self.Offscree
   await go('Games', 'tab: games'); await step('  scrolling', wheel, 300);
   await go('Lost', 'open a past game'); await step('  scrolling', wheel, 300); await go('Back', 'back', false);
   await go('Train', 'tab: train'); await step('  scrolling', wheel, 300);
-  await go('Climb', 'your climb'); await step('  scrolling', wheel, 300); await go('Back', 'back', false);
+  await go('Make my plan', 'your climb'); await step('  scrolling', wheel, 300); await go('Back', 'back', false);
   await go('Play', 'tab: play'); await go('Change', 'choose a game'); await go('Back', 'back', false);
   await go('Play', 'start a game', true, true);
   await p.waitForTimeout(2500);

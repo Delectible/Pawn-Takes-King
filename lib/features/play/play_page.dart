@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/book.dart';
+import '../../core/device.dart' if (dart.library.js_interop) '../../core/device_web.dart';
 import '../../core/endings.dart';
 import '../../core/judge.dart';
 import '../../core/repertoire.dart';
+import '../../core/rules.dart';
 import '../../core/store.dart';
 import '../../main.dart';
 import '../../ui/board.dart';
@@ -40,6 +42,8 @@ class _PlayPageState extends State<PlayPage> {
   Game? _game;
 
   /// The path opened up, and the step being shown while watching it.
+  /// The browser has been asked to keep the games.
+  static bool _kept = false;
   int? _open, _step;
   Timer? _walk;
   bool _peek = false;
@@ -72,6 +76,10 @@ class _PlayPageState extends State<PlayPage> {
   int _seen = -1;
   void _changed() {
     if (!mounted) return;
+    if (_game!.over && !_kept) {
+      _kept = true;
+      keepSafe();
+    }
     setState(() {
       if (_game!.moves.length != _seen) {
         _seen = _game!.moves.length;
@@ -94,6 +102,8 @@ class _PlayPageState extends State<PlayPage> {
     _game?.removeListener(_changed);
     _game?.dispose();
     LookThrough.it?.release();
+    // The game's own puzzles are followed further now.
+    if (LookThrough.it?.waiting ?? false) LookThrough.it!.run().ignore();
     super.dispose();
   }
 
@@ -217,6 +227,7 @@ class _PlayPageState extends State<PlayPage> {
                   ),
                   for (final (i, p) in paths.indexed) _PathRow(
                     index: i, color: Look.paths[i], word: context.look.words[i], path: p, open: open == i, watching: open == i && _step != null,
+                    from: g.pos,
                     secret: paths.any((p) => p.trap),
                     onTap: () => setState(() {
                       _stopWalk();
@@ -344,12 +355,13 @@ class _PlayPageState extends State<PlayPage> {
 
 class _PathRow extends StatelessWidget {
   const _PathRow({
-    required this.index, required this.color, required this.word, required this.path, required this.open, required this.watching, this.secret = false,
+    required this.index, required this.color, required this.word, required this.path, required this.open, required this.watching, required this.from, this.secret = false,
     required this.onTap, required this.onWatch, required this.onPlay,
   });
   final int index;
   final Color color, word;
   final GamePath path;
+  final Pos from;
   final bool open, watching;
 
   /// One of the paths is a trap: don't give it away.
@@ -359,7 +371,7 @@ class _PathRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.type, l = context.look;
-    final plan = path.plan.skip(1).toList();
+    final plan = path.plan.skip(1).toList(), end = open && !secret ? path.endFrom(from) : null;
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Material(
@@ -387,7 +399,20 @@ class _PathRow extends StatelessWidget {
               ]),
               if (open) ...[
                 const SizedBox(height: 6),
-                if (plan.isNotEmpty && !secret) Text('If they answer as expected: ${plan.join(', then ')}.', style: t.bodyMedium),
+                if (!secret)
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    if (end != null) ...[
+                      ExcludeSemantics(child: IgnorePointer(child: SizedBox.square(dimension: 112, child: Board(pos: end.pos, whiteBelow: from.whiteToMove)))),
+                      const SizedBox(width: 12),
+                    ],
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        if (plan.isNotEmpty) Text('If they answer as expected: ${plan.join(', then ')}.', style: t.bodyMedium),
+                        for (final f in end?.facts ?? const <String>[])
+                          Padding(padding: const EdgeInsets.only(top: 4), child: Text(f, style: t.bodyMedium!.copyWith(fontWeight: FontWeight.w600))),
+                      ]),
+                    ),
+                  ]),
                 const SizedBox(height: 8),
                 Row(children: [
                   if (!secret) ...[Expanded(child: Btn(watching ? 'Stop' : 'Watch it', onWatch, quiet: true)), const SizedBox(width: 8)],

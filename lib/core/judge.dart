@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'ends.dart';
 import 'engine.dart';
 import 'rules.dart';
 
@@ -63,6 +64,14 @@ class GamePath {
 
   /// The one that only looks good ("One of these is a trap").
   final bool trap;
+
+  /// The board a few moves on, and what's different there. Null when the line
+  /// never gets calm or nothing much changes.
+  ({Pos pos, List<String> facts})? endFrom(Pos from) => _end ??= switch (endOf(from, line.pv)) {
+    final p? => (pos: p, facts: changes(from, p, you: from.whiteToMove).take(2).toList()),
+    null => null,
+  };
+  ({Pos pos, List<String> facts})? _end;
 }
 
 enum Aim { mate, win, attack, trade, safety, develop, centre, push, improve }
@@ -135,7 +144,9 @@ List<GamePath> pickPaths(Pos pos, List<Line> lines, {int most = 3, double slack 
   double worthShowing(GamePath p) =>
       winChance(p.line.cp) +
       (out.any((o) => o.line.move.substring(0, 2) == p.line.move.substring(0, 2)) ? 0 : 2.5) +
-      (out.any((o) => o.aim == p.aim) ? 0 : 1.5);
+      (out.any((o) => o.aim == p.aim) ? 0 : 1.5) +
+      // Ending up somewhere else counts a little too.
+      (_leads(p, pos).isEmpty || out.any((o) => _leads(o, pos) == _leads(p, pos)) ? 0 : 1);
   while (out.length < most && all.isNotEmpty) {
     final next = all.reduce((a, b) => worthShowing(b) > worthShowing(a) ? b : a);
     out.add(next);
@@ -143,6 +154,8 @@ List<GamePath> pickPaths(Pos pos, List<Line> lines, {int most = 3, double slack 
   }
   return out..sort((a, b) => b.line.cp.compareTo(a.line.cp));
 }
+
+String _leads(GamePath p, Pos from) => p.endFrom(from)?.facts.firstOrNull ?? '';
 
 GamePath explain(Pos pos, Line line) {
   final white = pos.whiteToMove, m = pos.move(line.move)!, after = pos.play(line.move);

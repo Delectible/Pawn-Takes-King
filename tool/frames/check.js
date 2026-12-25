@@ -1,7 +1,7 @@
 // The faster-frames trial (web/frames.js) in a real browser, as Chrome on
 // Android: the app runs on the worker's beats, looks the same, a finger moves
 // a piece, it turns with the phone, and it copes when the worker is silent or
-// breaks. (Whether it beats 60 only a phone can say: Games, How fast is it?)
+// breaks. (Whether it beats 60 only a phone can say: Settings, How fast is it?)
 //   node tool/serve.js & node tool/frames/check.js [url] [--framed]
 // --framed: drawing without its own thread, as inside the Dingo Digital app.
 // The other two: nested.js (inside another page), sim.js (even steps at 120).
@@ -22,7 +22,7 @@ const open = async (b, on, change, ua = UA) => {
 };
 // The share of pixels far apart.
 const apart = (page, a, b) => page.evaluate(async ([a, b]) => {
-  const px = async s => { const i = await createImageBitmap(await (await fetch('data:image/png;base64,' + s)).blob()), c = new OffscreenCanvas(i.width, i.height).getContext('2d'); c.drawImage(i, 0, 0); return c.getImageData(0, 0, i.width, i.height).data; };
+  const px = async s => { const i = await createImageBitmap(new Blob([Uint8Array.from(atob(s), c => c.charCodeAt(0))])), c = new OffscreenCanvas(i.width, i.height).getContext('2d'); c.drawImage(i, 0, 0); return c.getImageData(0, 0, i.width, i.height).data; };
   const [x, y] = [await px(a), await px(b)]; if (x.length !== y.length) return 1;
   let n = 0; for (let i = 0; i < x.length; i += 4) if (Math.abs(x[i] - y[i]) + Math.abs(x[i + 1] - y[i + 1]) + Math.abs(x[i + 2] - y[i + 2]) > 60) n++;
   return n / (x.length / 4);

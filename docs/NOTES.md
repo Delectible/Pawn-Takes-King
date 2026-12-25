@@ -90,6 +90,12 @@ attacked, guarded) and only says "winning" when the score backs it up.
 An attack is named only when taking would be legal if it were your turn again
 (`Pos.otherSide`): a pinned piece attacks nothing.
 Opening a path numbers your next moves on the board; Watch it plays it out.
+**Where it ends** (`lib/core/ends.dart`): a small board, and up to two facts from
+comparing now and then. Only a calm position counts (nothing just taken, no
+check, nothing taken next), within eight half moves. Every kind of fact has a
+test where it's true and one where it isn't: add both with a new one. Names such
+as "attack the king" stay out: they can't be checked. Hidden while a trap is
+among the paths. Paths that end differently are favoured a little.
 
 **Guess first** (`Help.guess`, `Game.tryMove`): the paths stay hidden until
 you've moved. A path, or a move within 6 points of the best, is played at
@@ -118,6 +124,10 @@ best, 6 good, 12 slip, 22 mistake, more a blunder. A game's moves that cost
 12 or more become puzzles, unless you were lost anyway (under 20%) or more
 than three moves were as good. Any move within 4 points of the best solves
 it. Mistakes you take back count too (`Game.takenBack`), each once.
+**They go on** (`MyPuzzle.on`, saved as `m`): in the background, `LookThrough`
+follows a puzzle that's due within two days: their best answer, then yours if it
+is 12 points better than any other, up to three of your moves. Null means not
+looked at yet: it's a one-move puzzle until then.
 They come back after 1, 3, 7, 16, 35, 90 days; a miss starts over.
 Measured 2026-12-23 on 104 moves from quick computer games, against a look of
 4 seconds: the verdict differed 21 times, and 17 times after a hurried move;
@@ -183,11 +193,17 @@ ratings draw the line. The page asks by itself when 3 hours have passed.
   A new one must pass `flutter test tool/check_endings_test.dart`.
 
 ## The computer
-Beginner, Casual and Improver look at twelve moves shallowly and pick by
-chance, better ones more often (`looseness`). Club and up use Stockfish's
-own `UCI_Elo`. **The names are first guesses, not measured.** The first ten
-plies come from the openings list, common replies more often, so games vary;
-practising an opening makes it play that opening's lines while it can.
+Beginner, Casual and Improver look at twelve moves shallowly and pick by chance
+(`lib/core/human.dart`): better ones more often, how much more is `looseness`.
+What a move costs counts less when the answer is hard to see (a knight jump, a
+long diagonal, a quiet move, a move back), and their own hard moves are missed
+more. They take back when taken from. Club and up use Stockfish's own `UCI_Elo`.
+The first ten plies come from the openings list, common replies more often, so
+games vary; practising an opening makes it play that opening's lines while it
+can.
+**Measured** (`tool/calibrate_test.dart`, quick games, engine against engine: it
+shows the steps, not strength against people):
+@CAL@
 
 ## Openings, middlegames, endings
 "Your openings" = picked by you plus any you've played, most played first.

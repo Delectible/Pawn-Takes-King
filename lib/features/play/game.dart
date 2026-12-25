@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../../core/book.dart';
 import '../../core/endings.dart';
 import '../../core/engine.dart';
+import '../../core/human.dart';
 import '../../core/judge.dart';
 import '../../core/repertoire.dart';
 import '../../core/rules.dart';
@@ -21,9 +22,9 @@ class Level {
 }
 
 const levels = [
-  Level('Beginner', 'Leaves pieces hanging', looseness: 260, depth: 4),
-  Level('Casual', 'Misses tactics now and then', looseness: 110, depth: 6),
-  Level('Improver', 'Few big mistakes', looseness: 45, depth: 8),
+  Level('Beginner', 'Leaves pieces hanging', looseness: 700, depth: 4),
+  Level('Casual', 'Misses tactics now and then', looseness: 160, depth: 6),
+  Level('Improver', 'Few big mistakes', looseness: 55, depth: 8),
   Level('Club', 'Engine limited to about 1500', elo: 1500),
   Level('Strong club', 'Engine limited to about 1800', elo: 1800),
   Level('Expert', 'Engine limited to about 2100', elo: 2100),
@@ -380,7 +381,7 @@ class Game extends ChangeNotifier {
     final l = levels[level];
     if (l.looseness == null) return engine.moveAs(pos.fen, elo: l.elo);
     final found = await engine.analyse(pos.fen, depth: l.depth, lines: 12);
-    return pickLoosely(found, l.looseness!, _r);
+    return pickLikePerson(pos, found, l.looseness!, _r, last: moves.isEmpty ? null : line[line.length - 2].move(moves.last));
   }
 
   void retry() {
@@ -500,16 +501,4 @@ class Game extends ChangeNotifier {
 
   @visibleForTesting
   Future<void>? get busy => _analysis;
-}
-
-/// Better moves more often, worse ones the looser the player.
-String? pickLoosely(List<Line> found, double looseness, Random r) {
-  if (found.isEmpty) return null;
-  final top = found.first.cp;
-  final w = [for (final l in found) exp(-(top - l.cp).clamp(0, 5000) / looseness)];
-  var roll = r.nextDouble() * w.fold(0.0, (a, b) => a + b);
-  for (final (i, l) in found.indexed) {
-    if ((roll -= w[i]) <= 0) return l.move;
-  }
-  return found.first.move;
 }

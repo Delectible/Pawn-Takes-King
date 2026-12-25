@@ -131,7 +131,7 @@ Opening? trainedFor(String? name, bool white) {
 class MyPuzzle {
   MyPuzzle({
     required this.id, required this.fen, required this.accept, required this.pv, required this.played,
-    required this.phase, this.opening, this.box = 0, required this.due, this.reply = const [], this.after = 50,
+    required this.phase, this.opening, this.box = 0, required this.due, this.reply = const [], this.after = 50, this.on,
   });
   MyPuzzle.of(Json j)
     : id = j['id'] as String,
@@ -144,7 +144,8 @@ class MyPuzzle {
       box = j['b'] as int,
       due = DateTime.fromMillisecondsSinceEpoch(j['d'] as int),
       reply = _moves(j['r']),
-      after = (j['c'] as num?)?.toDouble() ?? 50;
+      after = (j['c'] as num?)?.toDouble() ?? 50,
+      on = j['m'] == null ? null : _moves(j['m']);
   final String id, fen, played;
   final List<String> accept, pv;
 
@@ -153,11 +154,16 @@ class MyPuzzle {
   final double after;
   final Phase phase;
   final String? opening;
+
+  /// After the first move: their answer, your next, for as long as only one
+  /// move will do. Null until the engine has looked.
+  List<String>? on;
   int box;
   DateTime due;
   Json get json => {
     'id': id, 'f': fen, 'a': accept, 'v': pv, 'x': played, 'h': phase.name, 'o': opening, 'b': box,
     'd': due.millisecondsSinceEpoch,
+    if (on != null) 'm': on,
     if (reply.isNotEmpty) 'r': reply.take(8).toList(),
     if (reply.isNotEmpty) 'c': after.roundToDouble(),
   };
@@ -622,6 +628,12 @@ class Store extends ChangeNotifier {
   }
 
   void _saveBrought() => _put('brought', [for (final g in brought) g.json]);
+
+  /// How [p] goes on after its first move, worked out later.
+  void goesOn(MyPuzzle p, List<String> on) {
+    p.on = on;
+    if (mine.contains(p)) _put('mine', [for (final p in mine) p.json]);
+  }
 
   /// The engine went over a game that was brought in. Ten of its puzzles come
   /// up a day, so a hundred games don't land on you at once.

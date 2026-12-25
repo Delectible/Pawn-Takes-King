@@ -3,6 +3,19 @@
 Every request, numbered. `[ ]` planned, `[~]` in progress, `[x]` done
 (→ version, date), `[-]` dropped.
 
+## 0.7.0 (requested 2026-12-25: "go down the planner on features")
+
+- [x] **9.1 Where each path ends up:** open a path for a small board of the
+  position a few moves on, and up to two things that changed there.
+  → 0.7.0 · 2026-12-25
+- [x] **9.2 Your own puzzles go on** for up to three moves, while only one move
+  will do. Old ones still open. → 0.7.0 · 2026-12-25
+- [x] **9.3 Beginner, Casual and Improver err more like people:** they take
+  back, and overlook long diagonals, quiet moves and knight jumps.
+  → 0.7.0 · 2026-12-25
+- [x] **9.4 A tool that measures the levels** against each other.
+  → 0.7.0 · 2026-12-25
+
 ## 0.6.0 (requested 2026-12-25: "add the 120 frames a second trial from Duel"; "I want it to be very secure… simplify the buttons, text, and interactives… fewer taps away, and change the visual style for different things"; "add a basic settings screen")
 
 - [x] **8.1 Faster frames, a trial from Duel:** off until you turn it on in

@@ -76,7 +76,14 @@ class LookThrough extends ChangeNotifier {
         if (g == null) {
           // Looked at before 0.4.0: only the marks are missing.
           final old = store.brought.where((g) => g.marks == null).firstOrNull;
-          if (old == null) break;
+          if (old == null) {
+            final p = _short;
+            if (p == null) break;
+            final on = await _further(p);
+            if (_gone) return;
+            store.goesOn(p, on);
+            continue;
+          }
           store.marked(old, _marks(old, old.notes, old.positions));
           await Future<void>.delayed(const Duration(milliseconds: 20));
           continue;
@@ -99,7 +106,34 @@ class LookThrough extends ChangeNotifier {
       [for (final n in notes) if (n.verdict.isBad) marksOf(at[n.ply], n, g.moves[n.ply])];
 
   /// Something to do: games to look at, or to mark.
-  bool get waiting => store.brought.any((g) => !g.looked || g.marks == null);
+  bool get waiting => _short != null || store.brought.any((g) => !g.looked || g.marks == null);
+
+  /// A puzzle coming up soon, not yet followed past its first move.
+  MyPuzzle? get _short {
+    final soon = store.now().add(const Duration(days: 2));
+    return store.mine.where((p) => p.on == null && p.due.isBefore(soon)).firstOrNull;
+  }
+
+  /// How [p] goes on while only one move will do for you: two moves more at
+  /// the most.
+  Future<List<String>> _further(MyPuzzle p) async {
+    final on = <String>[];
+    if (p.accept.length != 1) return on;
+    var x = Pos(p.fen).play(p.accept.first);
+    while (on.length < 4 && !x.isOver) {
+      final reply = (await _ask(x, depth: 14)).firstOrNull;
+      if (_gone || reply == null) break;
+      final y = x.play(reply.move);
+      if (y.isOver || y.legal.length < 2) break;
+      final own = await _ask(y, depth: 14, lines: 2);
+      if (_gone || own.length < 2) break;
+      final best = winChance(own[0].cp);
+      if (best < 30 || best - winChance(own[1].cp) < 12) break;
+      on.addAll([reply.move, own[0].move]);
+      x = y.play(own[0].move);
+    }
+    return on;
+  }
 
   /// The chances of whoever is to move.
   Future<(double, Line?)> _chance(Pos p) async {
