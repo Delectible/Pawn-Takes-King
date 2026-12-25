@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../core/rules.dart';
 import 'art.dart';
+import 'chance_bar.dart';
 import 'look.dart';
 import 'paper.dart';
 import 'scene.dart';
@@ -518,18 +519,25 @@ class _Trails extends CustomPainter {
 
 /// Board and panel: stacked when tall, side by side when wide.
 class BoardSplit extends StatelessWidget {
-  const BoardSplit({super.key, required this.board, required this.panel, this.foot});
+  const BoardSplit({super.key, required this.board, required this.panel, this.foot, this.bar});
   final Widget board, panel;
+
+  /// Stands on the left of the board, [ChanceBar.width] wide.
+  final Widget? bar;
   final Widget? foot;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-    final w = box.maxWidth, h = box.maxHeight;
+    final w = box.maxWidth, h = box.maxHeight, extra = bar == null ? 0.0 : ChanceBar.width + 4;
+    Widget squares(double side) => SizedBox(
+      width: side + extra, height: side,
+      child: bar == null ? board : Row(children: [SizedBox(width: ChanceBar.width, child: bar), const SizedBox(width: 4), Expanded(child: board)]),
+    );
     if (w > h * 1.05) {
-      final side = min(h - 24, w - 16 * 3 - 300);
-      final panelW = min(420.0, w - side - 48);
+      final side = min(h - 24, w - 16 * 3 - 300 - extra);
+      final panelW = min(420.0, w - side - 48 - extra);
       return Row(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), child: SizedBox.square(dimension: side, child: board)),
+        Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), child: squares(side)),
         SizedBox(
           width: panelW, height: side + 16,
           child: Column(children: [
@@ -540,9 +548,9 @@ class BoardSplit extends StatelessWidget {
         const SizedBox(width: 12),
       ]);
     }
-    final side = min(w, h * .6);
+    final side = min(w - extra, h * .6);
     return Column(children: [
-      SizedBox(width: side, height: side, child: board),
+      squares(side),
       Expanded(child: SingleChildScrollView(padding: EdgeInsets.fromLTRB(max(12, (w - 620) / 2), 10, max(12, (w - 620) / 2), 12), child: panel)),
       if (foot != null) Padding(padding: EdgeInsets.fromLTRB(max(12, (w - 620) / 2), 4, max(12, (w - 620) / 2), 10), child: foot),
     ]);

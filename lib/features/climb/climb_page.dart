@@ -78,7 +78,7 @@ class _ClimbPageState extends State<ClimbPage> {
         debugPrint('book: $e');
       }
       final r = await sync(s, s.name, getText, book: book, say: (t) => mounted ? setState(() => _said = t) : null);
-      say = r.added == 0 ? 'Up to date.' : '${r.added} new ${r.added == 1 ? 'game' : 'games'}.';
+      say = r.added == 0 ? 'No new games. Chess.com can take an hour or more to publish one.' : '${r.added} new ${r.added == 1 ? 'game' : 'games'}.';
       LookThrough.it?.run().ignore();
     } on NetFail {
       say = 'Chess.com didn’t answer. This is what I knew last.';

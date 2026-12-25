@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/balance.dart';
 import '../../core/book.dart';
 import '../../core/engine.dart';
 import '../../core/judge.dart';
@@ -8,6 +9,7 @@ import '../../core/rules.dart';
 import '../../core/store.dart';
 import '../../main.dart';
 import '../../ui/board.dart';
+import '../../ui/chance_bar.dart';
 import '../../ui/look.dart';
 import '../../ui/paper.dart';
 import '../play/game.dart';
@@ -16,6 +18,7 @@ import '../play/setup_page.dart';
 import '../play/why_page.dart';
 import 'bring_page.dart';
 import 'keep_games.dart';
+import 'look_through.dart';
 
 
 String resultWords(GameRecord g) => switch (g.result) { 'won' => 'Won', 'lost' => 'Lost', _ => 'Drew' };
@@ -90,13 +93,126 @@ class _ReviewPageState extends State<ReviewPage> {
   late int _at = widget.game.notes.where((n) => n.verdict.isBad).firstOrNull?.ply ?? widget.game.moves.length;
   final _keys = FocusNode();
 
+  /// What the engine saw, by how many moves had been played.
+  final _seen = <int, Insight>{};
+  bool _looking = false, _lost = false, _gone = false;
+
+  /// The fact (or spot) being shown on the board.
+  Object? _shown;
+
+  /// The chance shown last: the bar waits there while the engine looks.
+  double _chance = 50;
+
+  @override
+  void initState() {
+    super.initState();
+    _look();
+  }
+
+  /// Looks at the position shown, then at the one after it.
+  Future<void> _look() async {
+    if (_looking || _lost) return;
+    _looking = true;
+    LookThrough.it?.hold();
+    try {
+      while (!_gone) {
+        final at = !_seen.containsKey(_at) ? _at : _at + 1 < _line.length && !_seen.containsKey(_at + 1) ? _at + 1 : null;
+        if (at == null) break;
+        final p = _line[at];
+        Line? best, other;
+        if (!p.isOver) {
+          best = (await engine.analyse(p.fen, ms: 400)).firstOrNull;
+          if (_gone) break;
+          if (at != _at && !_seen.containsKey(_at)) continue;
+          if (!p.isCheck && p.otherSide.legal.isNotEmpty) other = (await engine.analyse(p.otherSide.fen, ms: 250)).firstOrNull;
+          if (_gone) break;
+        }
+        _seen[at] = Insight(p, widget.game.white, _known(at) ?? _chanceOf(p, best), best, other);
+        setState(() {});
+      }
+    } catch (e) {
+      debugPrint('review: $e');
+      if (!_gone) setState(() => _lost = true);
+    } finally {
+      _looking = false;
+      LookThrough.it?.release();
+    }
+  }
+
+  double _chanceOf(Pos p, Line? l) {
+    if (p.isMate) return p.whiteToMove == widget.game.white ? 0 : 100;
+    if (l == null) return 50;
+    return p.whiteToMove == widget.game.white ? winChance(l.cp) : 100 - winChance(l.cp);
+  }
+
+  /// What the notes say already: the bar and the words must agree.
+  double? _known(int at) {
+    for (final n in widget.game.notes) {
+      if (n.ply == at) return n.before;
+      if (n.ply == at - 1) return n.after;
+    }
+    return null;
+  }
+
   @override
   void dispose() {
+    _gone = true;
     _keys.dispose();
     super.dispose();
   }
 
-  void _go(int to) => setState(() => _at = to.clamp(0, _line.length - 1));
+  void _go(int to) {
+    setState(() {
+      _at = to.clamp(0, _line.length - 1);
+      _shown = null;
+    });
+    _look();
+  }
+
+  /// The chance in words, what each side has, and where to look.
+  List<Widget> _why(BuildContext context, Pos pos, Insight? i, bool told) {
+    final t = context.type, l = context.look;
+    if (pos.isOver) return const [];
+    final c = i?.chance ?? _known(_at);
+    Widget row(Object key, IconData icon, Color color, String? title, String text, {bool can = true}) => Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Sheet(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        color: _shown == key ? l.line : null, selected: _shown == key,
+        onTap: can ? () => setState(() => _shown = _shown == key ? null : key) : null,
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(icon, size: 20, color: color),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (title != null) Text(title, style: t.titleMedium),
+              Text(text, style: t.bodyMedium),
+            ]),
+          ),
+        ]),
+      ),
+    );
+    return [
+      Text(c == null ? 'Looking at the position…' : 'You ${c.round()}%, they ${100 - c.round()}%', style: t.titleLarge),
+      if (_lost && i == null) Text('The engine didn’t answer, so there’s no explanation here.', style: t.bodyMedium),
+      if (i != null) ...[
+        Text('${standing(cpOf(i.chance), null)}${i.chance > 44 && i.chance < 56 ? '.' : ' for you.'} Tap a line to see it on the board.', style: t.bodySmall),
+        const SizedBox(height: 8),
+        if (i.decides case final m?) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('Much hangs on the next move: $m.', style: t.bodyLarge)),
+        for (final f in i.facts)
+          row(f, f.white == i.you ? Icons.add_circle : Icons.remove_circle, f.white == i.you ? l.good : l.bad, null, f.text, can: f.squares.isNotEmpty),
+        if (i.decides == null && (i.chance - 50).abs() >= 6 && !i.facts.any((f) => (f.white == i.you) == (i.chance > 50)))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text('No single thing I can name here: it’s in the moves to come.', style: t.bodyMedium),
+          ),
+        if (i.attack case final a? when !told) row(a, Icons.gps_fixed, l.good, a.title, a.text),
+        if (i.defend case final d?) row(d, Icons.shield, l.bad, d.title, d.text)
+        else if (pos.whiteToMove == i.you && !pos.isCheck) row('calm', Icons.shield, l.soft, 'Nothing to defend right now', 'They threaten nothing big.', can: false),
+      ],
+      const SizedBox(height: 14),
+    ];
+  }
 
   String _number(int ply) => _line[ply].number;
 
@@ -105,7 +221,8 @@ class _ReviewPageState extends State<ReviewPage> {
     final g = widget.game, t = context.type, l = context.look;
     final note = g.notes.where((n) => n.ply == _at).firstOrNull;
     final bad = g.notes.where((n) => n.verdict.isBad).toList();
-    final pos = _line[_at];
+    final pos = _line[_at], seen = _seen[_at], mark = _shown;
+    if (seen?.chance ?? _known(_at) case final c?) _chance = c;
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _go(_at - 1),
@@ -121,10 +238,14 @@ class _ReviewPageState extends State<ReviewPage> {
           ),
           body: SafeArea(
             child: BoardSplit(
+              bar: ChanceBar(chance: _chance, white: g.white),
               board: Board(
                 pos: pos, whiteBelow: g.white, last: _at == 0 ? null : g.moves[_at - 1],
+                marks: {if (mark is Fact) for (final s in mark.squares) s: (mark.white == g.white ? l.good : l.bad).withValues(alpha: .5)},
                 trails: [
-                  if (note != null && note.verdict.index >= Verdict.slip.index) ...[
+                  if (mark is Spot)
+                    for (final (i, m) in mark.moves.indexed) Trail(m, mark == seen?.attack ? Look.paths[0] : Look.red, weight: i == 0 ? 1 : .5)
+                  else if (mark == null && note != null && note.verdict.index >= Verdict.slip.index) ...[
                     Trail(note.best, Look.paths[0]),
                     Trail(g.moves[_at], Look.red, weight: .5),
                   ],
@@ -141,7 +262,7 @@ class _ReviewPageState extends State<ReviewPage> {
                     note.verdict.index >= Verdict.slip.index
                         ? '${pos.san(note.best)} was stronger. ${explain(pos, Line(cp: 0, pv: note.pv, depth: 0)).why} '
                           'Your winning chances went from ${note.before.round()}% to ${note.after.round()}%.'
-                        : 'Your winning chances: ${note.after.round()}%.',
+                        : 'Your winning chances stayed at ${note.after.round()}%.',
                     style: t.bodyLarge,
                   ),
                   if (note.verdict.isBad && WhyPage.can(pos, g.moves[_at], note.reply, note.after)) ...[
@@ -157,6 +278,7 @@ class _ReviewPageState extends State<ReviewPage> {
                     style: t.titleLarge,
                   ),
                 const SizedBox(height: 16),
+                ..._why(context, pos, seen, note != null && note.verdict.index >= Verdict.slip.index),
                 if (!pos.isOver) ...[
                   Align(alignment: Alignment.centerLeft, child: Btn('Play on from here', () => playOn(context, pos.fen, white: g.white), quiet: true)),
                   const SizedBox(height: 16),

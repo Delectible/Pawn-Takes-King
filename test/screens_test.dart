@@ -11,11 +11,13 @@ import 'package:pawn_takes_king/core/store.dart';
 import 'package:pawn_takes_king/features/climb/climb_page.dart';
 import 'package:pawn_takes_king/features/climb/rating_chart.dart';
 import 'package:pawn_takes_king/features/games/look_through.dart';
+import 'package:pawn_takes_king/features/games/review_page.dart';
 import 'package:pawn_takes_king/features/play/why_page.dart';
 import 'package:pawn_takes_king/features/train/exercise_page.dart';
 import 'package:pawn_takes_king/features/train/train_page.dart';
 import 'package:pawn_takes_king/main.dart' as app;
 import 'package:pawn_takes_king/ui/board.dart';
+import 'package:pawn_takes_king/ui/chance_bar.dart';
 import 'package:pawn_takes_king/ui/look.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -201,6 +203,33 @@ void main() {
       expect(Store.it.current!['f'], contains('4P3'));
       expect(Store.it.current!['m'], isNotEmpty);
       expect(find.widgetWithText(Btn, 'Show me the paths'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('the bar and the reasons fit a look back: ${e.key}', (t) async {
+      await open(t, e.value);
+      final nav = t.state<NavigatorState>(find.byType(Navigator).first);
+      final g = GameRecord(
+        id: '1', at: DateTime(2026), white: false, level: 1, moves: uciLine('e4 e5 Nf3 Nf6 Nxe5 Ke7 Nc3 a6 Nc4 a5'), result: 'lost', opening: 'Petrov’s Defense',
+        notes: [MoveNote(ply: 5, before: 44, after: 12, best: 'd7d6', pv: ['d7d6', 'e5f3', 'f6e4'], reply: ['b1c3', 'a7a6'])]);
+      nav.push(app.page<void>(ReviewPage(game: g))).ignore();
+      for (var i = 0; i < 8; i++) {
+        await t.pump(const Duration(milliseconds: 300));
+      }
+      expect(find.text('You 44%, they 56%'), findsOneWidget, reason: 'as the note says');
+      final bar = t.getRect(find.byType(ChanceBar)), board = t.getRect(find.byType(Board).last);
+      expect(bar.left >= 0 && bar.right <= board.left && board.right <= e.value.width && bar.height == board.height, true, reason: '$bar $board');
+      await t.tap(find.byTooltip('Forward one move'));
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+      expect(find.text('You 12%, they 88%'), findsOneWidget);
+      final stuck = find.text('Your king is stuck in the middle: it can’t castle any more.');
+      await t.ensureVisible(stuck);
+      await t.pump(const Duration(milliseconds: 300));
+      await t.tap(stuck);
+      await t.pump();
+      expect(t.widget<Board>(find.byType(Board).last).marks.keys, ['e7']);
       await t.pumpWidget(const SizedBox());
       await t.pump(const Duration(seconds: 5));
     });

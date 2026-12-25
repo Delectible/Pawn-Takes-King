@@ -31,6 +31,8 @@ This page wins where they differ.
 ## Never
 - Show a reason for a move that isn't checked on the board (`explain` in
   `lib/core/judge.dart`): a wrong reason teaches wrong chess.
+- Add a kind of reason (`lib/core/balance.dart`) that
+  `tool/check_reasons_test.dart` hasn't passed.
 - Change the shape of what's saved (`lib/core/store.dart`) without still
   reading the old one: games live only on the player's device.
 - Teach a line that `tool/check_lines_test.dart` hasn't passed.

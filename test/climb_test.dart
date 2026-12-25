@@ -60,7 +60,10 @@ void main() {
     expect(s.brought.map((g) => g.onTime), [false, true, false, false]);
     expect((s.stage, stages[s.stage].name), (1, '600 to 800'));
     theirs.add(game(23, 772));
-    expect(await sync(s, 'Me', get), (found: 1, added: 1, left: 0));
+    expect((await sync(s, 'Me', get)).added, 1);
+    // Published late, though played before the newest one.
+    theirs.insert(4, game(22, 760)..['pgn'] = (game(22, 760)['pgn'] as String).replaceFirst('10:00:00', '20:00:00'));
+    expect((await sync(s, 'Me', get)).added, 1);
     final again = await open();
     expect([again.ratings, again.stage, again.name], [s.ratings, 1, 'Me']);
     again.climbIn('Chess.com/blitz');

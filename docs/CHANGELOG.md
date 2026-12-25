@@ -3,6 +3,18 @@
 Every request, numbered. `[ ]` planned, `[~]` in progress, `[x]` done
 (→ version, date), `[-]` dropped.
 
+## 0.5.0 (requested 2026-12-24, from a user: "Id love to the bar that most platforms use… an explanation of why we are at a certain percentage… where I should attack or defend", not live yet)
+
+- [x] **6.1 The bar beside the board** in a look back, with the percentage, on
+  every move. → 0.5.0 · 2026-12-25
+- [x] **6.2 Why it's that number:** what each side has, in plain sentences; tap
+  one to see it on the board. → 0.5.0 · 2026-12-25
+- [x] **6.3 Where to attack and defend**, drawn on the board.
+  → 0.5.0 · 2026-12-25
+- [x] **6.4 New Chess.com games sooner** ("seems like it takes a while"): never
+  the browser's old copy, and games published late aren't missed.
+  → 0.5.0 · 2026-12-25
+
 ## 0.4.0 (requested 2026-12-24: "grab ELO and other info from the chess.com account… make a elo tracker… make a curriculum that's focused on their elo range", live 2026-12-24)
 
 - [x] **5.1 Your climb:** your Chess.com rating over time, rapid or blitz, with

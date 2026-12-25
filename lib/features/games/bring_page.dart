@@ -143,7 +143,7 @@ class _BringPageState extends State<BringPage> {
       _read = [];
       _done = true;
       _said = [
-        if (n > 0) 'Added $n ${n == 1 ? 'game' : 'games'}. The engine goes through them while you do other things.' else 'No new games since last time.',
+        if (n > 0) 'Added $n ${n == 1 ? 'game' : 'games'}. The engine goes through them while you do other things.' else 'No new games. Chess.com can take an hour or more to publish one.',
         if (left > 0) '$left left out: another variant, unfinished, very short or not yours.',
       ].join(' ');
     });

@@ -80,7 +80,8 @@ Future<({int found, int added, int left})> sync(Store s, String user, Future<Str
   // Games from before 0.4.0 don't know your rating: ask for them all again.
   final old = s.brought.where((g) => g.from == 'Chess.com').toList();
   final whole = user.toLowerCase() != s.name.toLowerCase() || old.isEmpty || old.any((g) => g.yours == null);
-  final g = await fromChessCom(user, get, after: whole ? null : old.first.at, onCount: (n) => say?.call('$n ${whole ? '' : 'new '}games so far…'));
+  // A day of overlap: the site can publish games late and out of order.
+  final g = await fromChessCom(user, get, after: whole ? null : old.first.at.subtract(const Duration(days: 1)), onCount: (n) => say?.call('$n games so far…'));
   s.name = user;
   try {
     s.saveSite(jsonDecode(await get('https://api.chess.com/pub/player/${user.trim().toLowerCase()}/stats')) as Json);

@@ -202,7 +202,7 @@ GamePath explain(Pos pos, Line line) {
     if (const {'c4', 'f4', 'c5', 'f5'}.contains(m.to) && pos.phaseAt(99) != Phase.ending) {
       return as(Aim.centre, 'Fights for the centre from the side.');
     }
-    if (_passed(after, m.to, white)) return as(Aim.push, 'Pushes a passed pawn towards queening.');
+    if (passed(after, m.to, white)) return as(Aim.push, 'Pushes a passed pawn towards queening.');
     if (rankOf(m.to) != (white ? 2 : 5)) return as(Aim.push, 'Gains space with the ${m.to[0]}-pawn.');
     final f = fileOf(m.to), r = rankOf(m.to) + (white ? 1 : -1);
     return as(Aim.improve, 'A quiet pawn move: guards ${[if (f > 0) sq(f - 1, r), if (f < 7) sq(f + 1, r)].join(' and ')}.');
@@ -236,7 +236,8 @@ GamePath explain(Pos pos, Line line) {
   return best;
 }
 
-bool _passed(Pos p, String square, bool white) {
+/// No pawn in front of it or beside its way can stop it.
+bool passed(Pos p, String square, bool white) {
   for (var r = rankOf(square) + (white ? 1 : -1); r >= 0 && r < 8; r += white ? 1 : -1) {
     for (var f = fileOf(square) - 1; f <= fileOf(square) + 1; f++) {
       if (f < 0 || f > 7) continue;

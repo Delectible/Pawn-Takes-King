@@ -15,6 +15,7 @@
 | `lib/features/train` | Train tab, an opening's page, solving (`ExercisePage`). |
 | `lib/features/games` | Past games, looking back at one, bringing them in (`BringPage`) and going over them (`LookThrough`). |
 | `lib/core/climb.dart`, `endings.dart`, `lib/features/climb` | Your rating, the ranges and their plans, what your games show, endings to play out. |
+| `lib/core/balance.dart`, `lib/ui/chance_bar.dart` | Why a position is good or bad, and the bar beside the board. |
 | `lib/ui` | `look` colours, type, button; `paper` pieces, the pawn, the march, cut corners, the wipe; `scene` home's picture; `board`; `art` is generated. |
 | `tool/art.js` | Every drawing. After a change: `node tool/make_art.js`. |
 
@@ -99,6 +100,28 @@ Measured 2026-12-24 in Node: 6 seconds a game, so 100 in about 10 minutes; a
 phone is slower, how much isn't known. All 12 puzzles tried held up in a look
 of 1.8 seconds. Ten of these puzzles come up a day.
 With many games in, an opening shows under Yours from one game in 25.
+
+New games: forum posts say minutes as a rule, sometimes over an hour, and a
+moderator quotes the docs as promising no more than every 12 hours. `getText`
+asks past the browser's own copy (`no-cache`), and `sync` overlaps by a day,
+because games can be published out of order.
+
+## Why this percentage
+`ReviewPage` looks at the position shown (0.4 s, then 0.25 s for the other side
+as if it could move), then at the next one. Where a note has a number, the bar
+uses it: bar and words must agree. `lib/core/balance.dart` finds the words:
+- `factsOf`: counted on the board. **Only kinds that go with better chances**
+  in positions from real games: `flutter test tool/check_reasons_test.dart`
+  (a minute). Measured 2026-12-24 with equal pieces, the side it speaks for was
+  better in: slower development 70%, more room 66%, king stuck in the middle
+  64%, lone pawn 63%, pieces around the king 62%, open file 57%; more material
+  72%. **Left out because they didn't:** few pawns before the king 54%, both
+  bishops 57% (mean 51.8), a passed pawn 56% (mean 51.7), a loose piece 43%.
+- So the page says what each side has, not "because". With nothing to name it
+  says so; when the next move mates or wins something, that comes first.
+- `Insight.attack` and `defend` come from the engine's lines, never from a rule
+  of thumb. "Threaten" only for a mate, a win or an attack. A wing is named
+  when two of the next moves go there.
 
 ## Your climb
 `sync` (`bring.dart`) fetches new games, then `/stats`. Games from before 0.4.0
