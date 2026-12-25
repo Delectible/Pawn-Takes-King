@@ -5,6 +5,7 @@ import '../../core/bring.dart';
 import '../../core/device.dart' if (dart.library.js_interop) '../../core/device_web.dart';
 import '../../core/files.dart' if (dart.library.js_interop) '../../core/files_web.dart';
 import '../../core/net.dart' if (dart.library.js_interop) '../../core/net_web.dart';
+import '../../core/online.dart';
 import '../../core/pgn.dart';
 import '../../core/repertoire.dart';
 import '../../core/store.dart';
@@ -35,6 +36,9 @@ class _BringPageState extends State<BringPage> {
   List<String> _players = [];
   bool _busy = false, _pasting = false;
   String? _said;
+
+  /// What came back from the online copy, said before anything else.
+  String _back = '';
   bool _done = false;
 
   @override
@@ -61,10 +65,16 @@ class _BringPageState extends State<BringPage> {
       _busy = true;
       _done = false;
       _players = [];
+      _back = '';
       _said = 'Asking Chess.com…';
     });
     try {
-      final r = await sync(Store.it, name, getText, book: await _book(), say: _say);
+      final before = Store.it.name.toLowerCase();
+      if (!await _open(name)) {
+        if (mounted) setState(() => _busy = false);
+        return;
+      }
+      final r = await sync(Store.it, name, getText, book: await _book(), say: _say, all: before != name.toLowerCase());
       LookThrough.it?.run().ignore();
       if (r.found == 0 && Store.it.brought.isEmpty) {
         _say('No rapid or blitz games there in the last two years.');
@@ -73,6 +83,7 @@ class _BringPageState extends State<BringPage> {
       }
     } on NetFail catch (e) {
       _say(switch (e.status) {
+        _ when _back.isNotEmpty => '${_back}Chess.com didn’t answer, so newer games come later.',
         404 => 'Chess.com doesn’t know that name. Check the spelling.',
         0 => 'Chess.com couldn’t be reached. Check your connection, or use a file.',
         _ => 'Chess.com won’t answer just now. Try again in a while, or use a file.',
@@ -83,6 +94,62 @@ class _BringPageState extends State<BringPage> {
     }
     if (mounted) setState(() => _busy = false);
   }
+
+  /// Opens the training saved online under [name], or starts one. False when
+  /// it stops here, with the reason said.
+  Future<bool> _open(String name) async {
+    final o = Online.it, s = Store.it;
+    if (o == null || o.off || (o.on && s.name.toLowerCase() == name.toLowerCase())) return true;
+    if (!RegExp(r'^[A-Za-z0-9_-]{2,30}$').hasMatch(name)) throw const NetFail(404);
+    final there = await o.known(name);
+    // The server is away: the games still come. Not into another account's.
+    if (there == null) {
+      if (s.name.isEmpty || s.name.toLowerCase() == name.toLowerCase()) return true;
+      _say('Your online training couldn’t be reached, so nothing changed. Try again in a while.');
+      return false;
+    }
+    // A name with a typing mistake doesn't get a training.
+    if (!there) await getText('https://api.chess.com/pub/player/${name.toLowerCase()}');
+    if (!mounted) return false;
+    final other = s.name.isNotEmpty && s.name.toLowerCase() != name.toLowerCase();
+    var fresh = false;
+    if (other) {
+      final sure = await _ask('Switch to $name?', '${there ? 'The training saved under $name opens here' : 'A new training starts for $name'}. Yours for ${s.name} ${o.on ? 'stays' : 'is saved'} online: type ${s.name} to get it back.', {'Switch': true});
+      if (sure == null) return _stay();
+      // Not saved online until now: it has to be before it can go from here.
+      if (!o.on && !await o.open(s.name)) {
+        _say('Your online training couldn’t be reached, so nothing changed. Try again in a while.');
+        return false;
+      }
+      fresh = true;
+    } else if (there && !s.isBare) {
+      final pick = await _ask('Found training for $name', 'There’s training on this device too. Add it to what’s saved under $name, or delete it from here and use only what’s saved?', {'Add it': false, 'Only what’s saved': true});
+      if (pick == null) return _stay();
+      fresh = pick;
+    }
+    _say(there ? 'Getting your training…' : 'Saving your training online…');
+    if (await o.open(name, fresh: fresh)) {
+      final n = s.games.length + s.brought.length, m = s.mine.length;
+      if (there) _back = 'Your training is back: $n ${n == 1 ? 'game' : 'games'}, $m ${m == 1 ? 'puzzle' : 'puzzles'}. ';
+      return true;
+    }
+    _say('Your online training couldn’t be reached, so nothing changed. Try again in a while.');
+    return false;
+  }
+
+  bool _stay() {
+    _say(null);
+    return false;
+  }
+
+  Future<bool?> _ask(String title, String text, Map<String, bool> ways) => showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: Text(title),
+      content: Text(text),
+      actions: [Btn('Cancel', () => Navigator.pop(c), quiet: true), for (final w in ways.entries) Btn(w.key, () => Navigator.pop(c, w.value), quiet: w.value && ways.length > 1)],
+    ),
+  );
 
   Future<void> _file() async {
     try {
@@ -103,6 +170,7 @@ class _BringPageState extends State<BringPage> {
       _done = false;
       _read = g;
       _players = playersIn(g).take(6).toList();
+      _back = '';
       _said = g.isEmpty
           ? 'No games found in that. It should be a PGN file, the kind chess sites export.'
           : _players.isEmpty ? 'The games don’t say who played, so I can’t tell which side is you.' : null;
@@ -149,7 +217,8 @@ class _BringPageState extends State<BringPage> {
       _read = [];
       _done = true;
       _said = [
-        if (n > 0) 'Added $n ${n == 1 ? 'game' : 'games'}. The engine goes through them while you do other things.' else 'No new games. Chess.com can take an hour or more to publish one.',
+        if (_back.isNotEmpty) _back.trim(),
+        if (n > 0) 'Added $n ${n == 1 ? 'game' : 'games'}. The engine goes through them while you do other things.' else if (_back.isEmpty) 'No new games. Chess.com can take an hour or more to publish one.',
         if (left > 0) '$left left out: another variant, unfinished, very short or not yours.',
       ].join(' ');
     });
@@ -168,7 +237,9 @@ class _BringPageState extends State<BringPage> {
         const SizedBox(height: 24),
         Text('From Chess.com', style: t.titleLarge),
         const SizedBox(height: 4),
-        Text('Your last 100 rapid and blitz games, and your rating. Type your username: no password, and it goes to Chess.com only.', style: t.bodyMedium),
+        Text(Online.it?.off ?? true
+              ? 'Your last 100 rapid and blitz games, and your rating. Type your username, no password. Saving online is off, so it all stays on this device.'
+              : 'Type your username, no password. You get your rating and last 100 rapid and blitz games, and your training is saved online under that name: type it on any device and it’s all there. Anyone who types it can open it.', style: t.bodyMedium),
         const SizedBox(height: 10),
         TextField(
           controller: _name, style: t.titleMedium, autocorrect: false, enableSuggestions: false, textInputAction: TextInputAction.go,
@@ -196,7 +267,7 @@ class _BringPageState extends State<BringPage> {
     return Scaffold(
       appBar: areaBar(context, Area.games, 'Bring your games'),
       body: PageColumn(width: 560, scroll: _scroll, children: [
-        Text('Your openings are found, and your real mistakes become puzzles. The games stay on this device.', style: t.bodyLarge),
+        Text('Your openings are found, and your real mistakes become puzzles.', style: t.bodyLarge),
         if (_said != null || _done) ...[
           const SizedBox(height: 16),
           Container(

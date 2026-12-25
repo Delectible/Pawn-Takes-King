@@ -9,7 +9,9 @@ import 'core/device.dart' if (dart.library.js_interop) 'core/device_web.dart';
 import 'core/engine.dart';
 import 'core/puzzles.dart';
 import 'core/sound.dart' if (dart.library.js_interop) 'core/sound_web.dart';
+import 'core/online.dart';
 import 'core/store.dart';
+import 'core/wire.dart' if (dart.library.js_interop) 'core/wire_web.dart';
 import 'features/games/look_through.dart';
 import 'features/games/review_page.dart';
 import 'features/play/setup_page.dart';
@@ -26,6 +28,7 @@ Engine engine = UciEngine();
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   Store.it = Store(await SharedPreferences.getInstance());
+  Online.it = Online(await SharedPreferences.getInstance(), Store.it);
   LookThrough.it = LookThrough(() => engine, Store.it);
   LicenseRegistry.addLicense(() => Stream.value(const LicenseEntryWithLineBreaks(
     ['Stockfish 19 (stockfish.js 19.0.2)'],
@@ -90,6 +93,9 @@ class _HomeState extends State<Home> {
         debugPrint('ahead: $e'); // Asked for again when needed.
       }
     });
+    // The same here as online: now, on coming back, and before going.
+    Online.it?.sync().ignore();
+    onSight((_) => Online.it?.sync().ignore());
     // Games brought in and not looked at yet: go on, once the app is up.
     if (LookThrough.it?.waiting ?? false) Timer(const Duration(seconds: 3), () => LookThrough.it?.run().ignore());
   }

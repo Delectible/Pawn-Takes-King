@@ -76,10 +76,10 @@ Future<List<PgnGame>> fromChessCom(String user, Future<String> Function(String) 
 
 /// Your rating and your new games, joined with what's here. [found] is how
 /// many games came, [left] those that couldn't be used.
-Future<({int found, int added, int left})> sync(Store s, String user, Future<String> Function(String) get, {Book? book, void Function(String)? say}) async {
+Future<({int found, int added, int left})> sync(Store s, String user, Future<String> Function(String) get, {Book? book, void Function(String)? say, bool all = false}) async {
   // Games from before 0.4.0 don't know your rating: ask for them all again.
   final old = s.brought.where((g) => g.from == 'Chess.com').toList();
-  final whole = user.toLowerCase() != s.name.toLowerCase() || old.isEmpty || old.any((g) => g.yours == null);
+  final whole = all || user.toLowerCase() != s.name.toLowerCase() || old.isEmpty || old.any((g) => g.yours == null);
   // A day of overlap: the site can publish games late and out of order.
   final g = await fromChessCom(user, get, after: whole ? null : old.first.at.subtract(const Duration(days: 1)), onCount: (n) => say?.call('$n games so far…'));
   s.name = user;

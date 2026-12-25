@@ -18,8 +18,9 @@ let failed = 0;
 (async () => {
   const b = await chromium.launch();
   const one = async ([name, o]) => {
-    const p = await (await b.newContext(o)).newPage(), errors = [], pics = [];
-    const { width: w, height: h } = o.viewport;
+    let p = await (await b.newContext(o)).newPage();
+    const errors = [], pics = [];
+    const { width: w, height: h } = o.viewport, me = `${name}-${Date.now() % 1e6}`;
     p.on('pageerror', e => errors.push(String(e)));
     p.on('console', m => m.type() === 'error' && errors.push(m.text()));
     const shot = async n => { const d = await p.screenshot({ path: `${out}/${name}-${n}.png` }); pics.push([n, d]); };
@@ -64,7 +65,7 @@ let failed = 0;
         asked.push(r.request().url());
         if (r.request().url().endsWith('/stats')) return r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { chess_rapid: { last: { rating: 1184, date: Math.floor(Date.now() / 1000) }, best: { rating: 1216 }, record: { win: 212, loss: 198, draw: 21 } }, tactics: { highest: { rating: 1650 } } } });
         const a = r.request().url().endsWith('/archives');
-        const body = a ? { archives: ['https://api.chess.com/pub/player/tester/games/2026/12'] } : { games: theirs.map(pgn => ({ pgn, rules: 'chess', time_class: 'rapid' })) };
+        const body = a ? { archives: ['https://api.chess.com/pub/player/' + me + '/games/2026/12'] } : { games: theirs.map(pgn => ({ pgn: pgn.replace(/tester/i, me), rules: 'chess', time_class: 'rapid' })) };
         return r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: body });
       });
       await p.goto(url);
@@ -137,9 +138,9 @@ let failed = 0;
       await press('Games');
       await press('Connect Chess.com'); await shot('l-bring');
       const field = await p.evaluate(() => { const r = document.querySelector('input').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
-      await p.mouse.click(...field); await p.waitForTimeout(400); await p.keyboard.type('tester'); await p.waitForTimeout(300);
+      await p.mouse.click(...field); await p.waitForTimeout(400); await p.keyboard.type(me); await p.waitForTimeout(300);
       await press('Get my games', 1500); await shot('m-brought');
-      if (asked.length !== 3) throw Error(`${name}: asked ${asked}`);
+      if (asked.length !== 4) throw Error(`${name}: asked ${asked}`);
       await until(async () => (await saved('brought'))?.every(g => g.k !== false), 'the engine went over them', 60000);
       if (!(await saved('mine')).some(x => x.id.startsWith('b') && x.a[0] === 'h5f7')) throw Error(`${name}: the missed mate is no puzzle`);
       await press('Done'); await shot('n-games');
@@ -153,6 +154,23 @@ let failed = 0;
       const f = await saved('current');
       if (!f.f || f.m) throw Error(`${name}: played on from ${JSON.stringify(f)}`);
       await back(); await back();
+      // Another device: the name brings everything, with Chess.com silent.
+      await until(async () => { const o = await saved('online'); return o?.rev && !o.dirty; }, 'saved online', 40000);
+      const mine = (await saved('mine')).map(x => x.id).sort().join(), there = await b.newContext(o), first = p;
+      p = await there.newPage();
+      await p.route('https://api.chess.com/**', r => r.abort());
+      await p.goto(url); await ready();
+      await press('Connect Chess.com'); await shot('y-second');
+      const box2 = await p.evaluate(() => { const r = document.querySelector('input').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+      await p.mouse.click(...box2); await p.waitForTimeout(400); await p.keyboard.type(me); await p.waitForTimeout(300);
+      await press('Get my games', 1500);
+      await until(async () => (await saved('games'))?.length === 2, 'the games on the second device');
+      if ((await saved('mine')).map(x => x.id).sort().join() !== mine) throw Error(`${name}: other puzzles on the second device`);
+      await until(async () => p.evaluate(() => document.body.innerHTML.includes('Your training is back')), 'the second device says so'); await shot('y-second-got');
+      await back(); await press('Settings', 1500); await shot('y-online');
+      await until(() => find('Open on'), 'the devices');
+      await press('Unlink', 700); await shot('y-unlink'); await press('Keep it', 600);
+      await there.close(); p = first;
       // The climb, with half a year behind it.
       await p.evaluate(() => {
         const key = k => 'flutter.' + k, get = k => JSON.parse(JSON.parse(localStorage.getItem(key(k)))), y = get('you'), b = get('brought'), day = 864e5, now = Date.now();
@@ -167,7 +185,7 @@ let failed = 0;
       });
       await p.reload(); await ready(); await shot('q-home-climb');
       await press('Climb to 1200', 1500); await shot('r-climb');
-      if (asked.length !== 6) throw Error(`${name}: the climb asked ${asked.slice(3)}`);
+      if (asked.length !== 7) throw Error(`${name}: the climb asked ${asked.slice(4)}`);
       for (const n of ['s', 't', 'u']) { await p.mouse.move(w * .7, h * .7); await p.mouse.wheel(0, h * .75); await p.waitForTimeout(500); await shot(n + '-climb'); }
       await p.mouse.wheel(0, -9999); await p.waitForTimeout(400);
       await press('Endings to know', 1200); await shot('v-endings');
@@ -197,6 +215,9 @@ let failed = 0;
       failed = 1; console.log('FAIL', e.message); await shot('failed');
       console.log(await p.evaluate(() => [...document.querySelectorAll('flt-semantics')].map(e => e.getAttribute('aria-label') || [...e.childNodes].filter(n => n.nodeType === 3 || n.nodeName === 'SPAN').map(n => n.textContent).join('')).filter(Boolean).join(' | ').slice(0, 900)));
     }
+    // Nothing of the check stays on the server.
+    const gone = await p.evaluate(async () => { const o = JSON.parse(JSON.parse(localStorage.getItem('flutter.online') || '"{}"')); return o.key ? (await fetch('/api/delete', { method: 'POST', headers: { 'X-Key': o.key } })).status : 0; }).catch(e => String(e));
+    if (gone !== 200) { failed = 1; console.log(name, 'online copy not deleted:', gone); }
     if (errors.length) { failed = 1; console.log(name, 'errors:', errors.slice(0, 5)); }
     const s = await b.newPage({ viewport: { width: w > 1000 ? 1960 : 1700, height: 600 } }), th = w > 1000 ? 400 : h > w ? 600 : 260;
     await s.setContent('<body style="margin:0;background:#777;font:12px sans-serif">' + pics.map(([n, d]) => `<figure style="display:inline-block;margin:4px">${n}<br><img src="data:image/png;base64,${d.toString('base64')}" style="height:${th}px"></figure>`).join(''));

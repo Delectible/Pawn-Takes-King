@@ -30,12 +30,14 @@ This page wins where they differ.
 - Flutter 3.47.8, as Duel and Darkroom.
 
 ## Never
+- Change what the server keeps (`server/players.mjs`) so that trainings already
+  saved can't be read, or send a device's data online without a yes.
 - Show a reason for a move that isn't checked on the board (`explain` in
   `lib/core/judge.dart`): a wrong reason teaches wrong chess.
 - Add a kind of reason (`lib/core/balance.dart`) that
   `tool/check_reasons_test.dart` hasn't passed.
 - Change the shape of what's saved (`lib/core/store.dart`) without still
-  reading the old one: games live only on the player's device.
+  reading the old one: it's on players' devices, and online in the same shape.
 - Say what changes at the end of a path (`lib/core/ends.dart`) without a test
   where it's true and one where it isn't.
 - Teach a line that `tool/check_lines_test.dart` hasn't passed.

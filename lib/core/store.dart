@@ -207,7 +207,7 @@ class Feel {
   int get hashCode => Object.hash(sounds, board, mode);
 }
 
-/// Everything remembered, on this device only.
+/// Everything remembered, on this device. `Online` keeps a copy, if you like.
 class Store extends ChangeNotifier {
   Store(this._p, {DateTime Function()? now}) : now = now ?? DateTime.now {
     _load();
@@ -277,34 +277,35 @@ class Store extends ChangeNotifier {
     mine = read('mine', [], (j) => [for (final g in j as List<dynamic>) MyPuzzle.of(g as Json)]);
     brought = read('brought', [], (j) => [for (final g in j as List<dynamic>) GameRecord.of(g as Json)]);
     current = read('current', null, (j) => j as Json?);
-    read<void>('you', null, (j) {
-      final y = j as Json;
-      picked = (y['picked'] as List<dynamic>).cast<String>().toSet();
-      drillBox = (y['box'] as Json).cast<String, int>();
-      drillDue = (y['due'] as Json).cast<String, int>();
-      rating = y['rating'] as int;
-      solved = y['solved'] as int;
-      tried = y['tried'] as int;
-      seen = (y['seen'] as List<dynamic>).cast<String>();
-      // Before 0.2.0 there was only 'paths': shown or not.
-      help = Help.values.asNameMap()[y['help']] ?? ((y['paths'] as bool) ? Help.paths : Help.off);
-      level = y['level'] as int;
-      name = y['name'] as String? ?? '';
-      elo = _eloOf(y['elo']);
-      site = y['site'] as Json? ?? {};
-      pace = y['pace'] as String? ?? '';
-      told = y['told'] as int? ?? 0;
-      plan = Map<String, int>.from(y['plan'] as Json? ?? const <String, dynamic>{});
-      stage = (y['stage'] as int? ?? -1).clamp(-1, stages.length - 1);
-      stageSince = y['since'] as int? ?? 0;
-      feel.value = Feel.of(y['feel'] as Json? ?? const {});
-      phases = {for (final e in (y['phases'] as Json? ?? const <String, dynamic>{}).entries) e.key: List<int>.from(e.value as List<dynamic>)};
-      days = List<int>.from(y['days'] as List<dynamic>? ?? const <int>[]);
-    });
+    read<void>('you', null, (j) => _read(j as Json));
     if (_p.getString('you') == null) {
       if (games.isNotEmpty || current != null) help = Help.paths;
       _put('you', _you);
     }
+  }
+
+  void _read(Json y) {
+    picked = (y['picked'] as List<dynamic>).cast<String>().toSet();
+    drillBox = (y['box'] as Json).cast<String, int>();
+    drillDue = (y['due'] as Json).cast<String, int>();
+    rating = y['rating'] as int;
+    solved = y['solved'] as int;
+    tried = y['tried'] as int;
+    seen = (y['seen'] as List<dynamic>).cast<String>();
+    // Before 0.2.0 there was only 'paths': shown or not.
+    help = Help.values.asNameMap()[y['help']] ?? ((y['paths'] as bool) ? Help.paths : Help.off);
+    level = y['level'] as int;
+    name = y['name'] as String? ?? '';
+    elo = _eloOf(y['elo']);
+    site = y['site'] as Json? ?? {};
+    pace = y['pace'] as String? ?? '';
+    told = y['told'] as int? ?? 0;
+    plan = Map<String, int>.from(y['plan'] as Json? ?? const <String, dynamic>{});
+    stage = (y['stage'] as int? ?? -1).clamp(-1, stages.length - 1);
+    stageSince = y['since'] as int? ?? 0;
+    feel.value = Feel.of(y['feel'] as Json? ?? const {});
+    phases = {for (final e in (y['phases'] as Json? ?? const <String, dynamic>{}).entries) e.key: List<int>.from(e.value as List<dynamic>)};
+    days = List<int>.from(y['days'] as List<dynamic>? ?? const <int>[]);
   }
 
   static Map<String, List<(int, int)>> _eloOf(dynamic j) => {
@@ -313,7 +314,67 @@ class Store extends ChangeNotifier {
   };
 
   void _put(String k, Object? v) {
-    if (!_erased) _p.setString(k, jsonEncode(v));
+    if (_erased) return;
+    _p.setString(k, jsonEncode(v));
+    if (k == 'current' || _quiet) return;
+    changes++;
+    onChange?.call();
+  }
+
+  /// Something worth keeping changed (not the game going on): for `Online`.
+  void Function()? onChange;
+  int changes = 0;
+  bool _quiet = false;
+
+  /// Nothing done here yet.
+  bool get isBare => games.isEmpty && brought.isEmpty && mine.isEmpty && picked.isEmpty && tried == 0 && drillBox.isEmpty && plan.isEmpty;
+
+  /// The name as the server has it, empty when it was taken off elsewhere.
+  void rename(String n) {
+    if (n == name) return;
+    _quiet = true;
+    name = n;
+    saveYou();
+    _quiet = false;
+  }
+
+  /// Another training is opened here: this one goes from the device. How the
+  /// board looks and sounds stays.
+  void clear() {
+    final x = feel.value;
+    _quiet = true;
+    _forgotten.addAll(brought);
+    games = [];
+    brought = [];
+    mine = [];
+    _read({'picked': <String>[], 'box': <String, dynamic>{}, 'due': <String, dynamic>{}, 'rating': 900, 'solved': 0, 'tried': 0, 'seen': <String>[], 'paths': true, 'help': help.name, 'level': level});
+    feel.value = x;
+    saveCurrent(null);
+    _saveAll();
+    _quiet = false;
+  }
+
+  void _saveAll() {
+    _put('games', [for (final g in games) g.json]);
+    _put('mine', [for (final p in mine) p.json]);
+    _saveBrought();
+    saveYou();
+  }
+
+  /// The online copy as it is, in place of what's here: it's this one, only
+  /// newer. Throws a [FormatException], and changes nothing, if it's damaged.
+  void take(String file) {
+    final f = _parse(file), x = feel.value;
+    _quiet = true;
+    // The engine may be busy with one of the old ones.
+    _forgotten.addAll(brought);
+    games = f.games;
+    brought = f.brought;
+    mine = f.mine;
+    _read(f.you);
+    feel.value = x;
+    _saveAll();
+    _quiet = false;
   }
 
   bool _erased = false;
@@ -402,26 +463,14 @@ class Store extends ChangeNotifier {
     'games': [for (final g in games) g.json], 'brought': [for (final g in brought) g.json], 'mine': [for (final p in mine) p.json], 'you': _you,
   });
 
-  /// Joins a file from [backup] with what's here: nothing here is lost, and
-  /// the same file twice changes nothing. Returns the games and puzzles that
-  /// were new. A file that isn't ours throws a [FormatException] and changes
-  /// nothing.
-  ({int games, int puzzles}) restore(String file) {
-    final List<GameRecord> g, b;
-    final List<MyPuzzle> m;
-    final Json y;
-    final Set<String> picks;
-    final Map<String, int> box, due;
-    final List<String> saw;
-    final int r, s, t;
-    final Map<String, List<(int, int)>> ratings;
-    final Map<String, int> steps;
+  /// Reads a file from [backup] and checks it, moves and all.
+  ({List<GameRecord> games, List<GameRecord> brought, List<MyPuzzle> mine, Json you, Set<String> picks, Map<String, int> box, Map<String, int> due, List<String> saw, Map<String, List<(int, int)>> ratings, Map<String, int> steps, int rating, int solved, int tried}) _parse(String file) {
     try {
       final j = jsonDecode(file) as Json;
       if (j['app'] != 'pawn-takes-king') throw const FormatException();
-      g = [for (final x in j['games'] as List<dynamic>) GameRecord.of(x as Json)];
-      b = [for (final x in (j['brought'] as List<dynamic>?) ?? const <dynamic>[]) GameRecord.of(x as Json)];
-      m = [for (final x in j['mine'] as List<dynamic>) MyPuzzle.of(x as Json)];
+      final g = [for (final x in j['games'] as List<dynamic>) GameRecord.of(x as Json)];
+      final b = [for (final x in (j['brought'] as List<dynamic>?) ?? const <dynamic>[]) GameRecord.of(x as Json)];
+      final m = [for (final x in j['mine'] as List<dynamic>) MyPuzzle.of(x as Json)];
       // Moves are played on a board later: check them now.
       final here = {for (final x in [...games, ...brought]) x.id};
       for (final x in [...g, ...b].where((x) => !here.contains(x.id))) {
@@ -432,17 +481,25 @@ class Store extends ChangeNotifier {
         final p = Pos(x.fen);
         if (x.accept.isEmpty || ![...x.accept, x.played].every(p.isLegal) || x.box < 0 || x.box >= gaps.length) throw const FormatException();
       }
-      y = j['you'] as Json;
-      picks = {for (final o in y['picked'] as List<dynamic>) o as String};
-      box = Map<String, int>.from(y['box'] as Json);
-      due = Map<String, int>.from(y['due'] as Json);
-      saw = List<String>.from(y['seen'] as List<dynamic>);
-      ratings = _eloOf(y['elo']);
-      steps = Map<String, int>.from(y['plan'] as Json? ?? const <String, dynamic>{});
-      (r, s, t) = (y['rating'] as int, y['solved'] as int, y['tried'] as int);
+      final y = j['you'] as Json;
+      final picks = {for (final o in y['picked'] as List<dynamic>) o as String};
+      final box = Map<String, int>.from(y['box'] as Json);
+      final due = Map<String, int>.from(y['due'] as Json);
+      final saw = List<String>.from(y['seen'] as List<dynamic>);
+      final ratings = _eloOf(y['elo']);
+      final steps = Map<String, int>.from(y['plan'] as Json? ?? const <String, dynamic>{});
+      return (games: g, brought: b, mine: m, you: y, picks: picks, box: box, due: due, saw: saw, ratings: ratings, steps: steps, rating: y['rating'] as int, solved: y['solved'] as int, tried: y['tried'] as int);
     } catch (_) {
       throw const FormatException('Not a file from Pawn Takes King');
     }
+  }
+
+  /// Joins a file from [backup] with what's here: nothing here is lost, and
+  /// the same file twice changes nothing. Returns the games and puzzles that
+  /// were new. A file that isn't ours throws a [FormatException] and changes
+  /// nothing.
+  ({int games, int puzzles}) restore(String file) {
+    final (games: g, brought: b, mine: m, you: y, :picks, :box, :due, :saw, :ratings, :steps, rating: r, solved: s, tried: t) = _parse(file);
     final haveGames = {for (final x in games) x.id}, haveMine = {for (final x in mine) x.id: x};
     final newGames = g.where((x) => !haveGames.contains(x.id)).toList(), newMine = m.where((x) => !haveMine.containsKey(x.id)).toList();
     games = ([...games, ...newGames]..sort((a, b) => b.at.compareTo(a.at))).take(200).toList();
@@ -477,6 +534,11 @@ class Store extends ChangeNotifier {
     }
     for (final e in steps.entries) {
       plan[e.key] = max(plan[e.key] ?? 0, e.value);
+    }
+    days = ({...days, ...List<int>.from(y['days'] as List<dynamic>? ?? const <int>[])}.toList()..sort());
+    for (final e in (y['phases'] as Json? ?? const <String, dynamic>{}).entries) {
+      final x = List<int>.from(e.value as List<dynamic>);
+      if (x.length == 2 && x[0] > (phases[e.key]?[0] ?? 0)) phases[e.key] = x;
     }
     if (name.isEmpty) name = y['name'] as String? ?? '';
     if (told == 0) told = y['told'] as int? ?? 0;
@@ -678,6 +740,9 @@ class Store extends ChangeNotifier {
   List<MyPuzzle> get due => mine.where((p) => !p.due.isAfter(now())).toList()..sort((a, b) => a.due.compareTo(b.due));
 
   void answered(MyPuzzle p, bool right) {
+    // The list may have come anew from the online copy since.
+    final i = mine.indexWhere((x) => x.id == p.id);
+    if (i >= 0) p = mine[i];
     p.box = right ? min(p.box + 1, gaps.length - 1) : 0;
     // Missed ones come back tomorrow, not in the same sitting.
     p.due = now().add(Duration(days: max(1, gaps[p.box])));

@@ -9,6 +9,7 @@
 | `lib/core/repertoire.dart` | The 16 openings taught: lines, ideas, plans, endings. |
 | `lib/core/book.dart`, `puzzles.dart` | Opening names and replies; the puzzle pack. |
 | `lib/core/store.dart` | Everything saved, and when things come back. |
+| `lib/core/online.dart`, `wire*.dart`, `server/players.mjs` | The copy online, under your Chess.com name. |
 | `lib/core/pgn.dart`, `bring.dart`, `net*.dart` | Games from elsewhere: reading, keeping, fetching. |
 | `lib/core/files*.dart` | Saving a file and choosing one, in the browser. |
 | `lib/features/play` | Home, setting up and playing (`Game` holds the logic, no widgets); `WhyPage`. |
@@ -230,8 +231,8 @@ by Stockfish (none costs over 6 points), the words by nobody yet.
 ## Saving
 `shared_preferences` (the browser's local storage): `games`, `mine`
 (puzzles), `current` (the game being played), `you`, and `brought` (up to 300 games
-from elsewhere, with room of their own for 300 puzzles, ids starting `b`). No
-account; only a username you type leaves the device, to Chess.com; clearing the site's data loses it. A list that can't be
+from elsewhere, with room of their own for 300 puzzles, ids starting `b`). Clearing
+the site's data loses what's on the device. A list that can't be
 read is kept as `<name>.bad` and the rest loads. Your move is saved the moment
 it's on the board, before its verdict; a finished game stays in `current` until
 it's recorded, so carrying on records it. A move closed before its verdict is
@@ -242,14 +243,38 @@ ours, or holds a move that can't be played, changes nothing.
 
 ## What's kept about someone, and who sees it
 
-No account and no server of ours. Everything is in the browser's localStorage,
-not locked: whoever uses that browser can open it, and so can whoever has a
-saved file. Leaves the device: the username, to api.chess.com, without cookies
+Everything is in the browser's localStorage, not locked: whoever uses that
+browser can open it, and so can whoever has a saved file. With Saved online on,
+a copy is on our server too (below). Leaves the device: the username, to api.chess.com, without cookies
 or referrer. Google's CDN sends the drawing engine and a fallback font, so it
 sees the visitor's address; Cloudflare hosts. `tool/headers.js` holds the rules
 the browser enforces (Content-Security-Policy: a new outside host must be added
 there or it's blocked). `forgetSite` and `eraseAll` in `store.dart`; a search
 still running can't put back what was forgotten. Rivals' names aren't kept.
+
+## Saved online
+Luca, 2026-12-25: friends and family only for now, so convenience over locks:
+typing a Chess.com name opens its training, with no proof. The app says so
+where the name is typed. Before it's for everyone, prove the name (idea: a code
+in the profile's Location, read from the public profile) or link by code, as Duel.
+- **Server:** `server/players.mjs`, one Durable Object (`TRAININGS`, SQLite) in
+  the site's Worker, at `/api/`; `tool/serve.js` runs the same code in memory.
+  Kept: a hash of each device's key, the kind of device, when last seen, the
+  name, and `Store.backup` packed with gzip. 6 MB a training, 2,000 trainings,
+  20 devices each, 240 calls a minute from one address (kept in memory only).
+- **App:** `lib/core/online.dart`. A device has a random key; the key opens a
+  training, the name points to one. Saved 5 s after a change, 25 s apart at
+  least, and when the page is hidden or shown. Each save names the version it
+  started from: if there's a newer one, the two are joined with `restore`.
+  Nothing changed here: the newer copy replaces it (`Store.take`), because
+  joining would bring back what was deleted elsewhere.
+- **Not shared:** the game going on, and how the board looks and sounds.
+- **Another account:** this one is saved, then goes from the device. **Unlink:**
+  the name, its ratings, games and their puzzles go, on every device; the
+  training goes on without a name. **Stop:** the copy goes, devices keep theirs.
+- People with a name from before 0.8.0 were told everything stays in the
+  browser, so nothing is sent until they press Save online.
+- The checks delete what they save, also on the live site.
 
 ## Hosting
 **Live now** at https://chess.dingodigital.app, Luca's domain for new projects

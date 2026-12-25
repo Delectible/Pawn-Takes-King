@@ -2,14 +2,16 @@ import 'package:flutter/material.dart';
 
 import '../../core/device.dart' if (dart.library.js_interop) '../../core/device_web.dart';
 import '../../core/sound.dart' if (dart.library.js_interop) '../../core/sound_web.dart';
+import '../../core/online.dart';
 import '../../core/store.dart';
 import '../../ui/look.dart';
 import '../../ui/paper.dart';
 import '../games/chess_com.dart';
 import '../games/faster_frames.dart';
 import '../games/keep_games.dart';
+import 'saved_online.dart';
 
-const version = '0.7.0';
+const version = '0.8.0';
 
 /// Your Chess.com name, the feel of the board, and what's kept about you.
 class SettingsPage extends StatelessWidget {
@@ -26,6 +28,7 @@ class SettingsPage extends StatelessWidget {
           Text('Settings', style: t.headlineLarge),
           const SizedBox(height: 16),
           const ChessComCard(full: true),
+          const SavedOnline(),
           const SizedBox(height: 18),
           Text('Sounds', style: t.titleLarge),
           const SizedBox(height: 10),
@@ -60,9 +63,9 @@ class SettingsPage extends StatelessWidget {
           Text('What’s kept about you', style: t.titleLarge),
           const SizedBox(height: 6),
           Text(
-            'Everything stays in this browser: your games, puzzles, ratings and username. There’s no account and no copy anywhere else, and we never see it.\n\n'
+            'With Saved online on, a copy of your games, puzzles, ratings and username is on our server, for all your devices. There’s no password: anyone who types your username here can open it and change it. With it off, everything stays in this browser.\n\n'
             'Chess.com is only told a username, and only gives what anyone can see there. The app never asks for your password and can’t change anything in your account.\n\n'
-            'Anyone who uses this browser can open it. Clearing the browser’s data deletes it, so save a file now and then.',
+            'Clearing the browser’s data deletes what’s on this device. The online copy stays, and so does a file you saved.',
             style: t.bodyMedium,
           ),
           const SizedBox(height: 20),
@@ -70,7 +73,7 @@ class SettingsPage extends StatelessWidget {
           const SizedBox(height: 20),
           Text('Delete everything', style: t.titleLarge),
           const SizedBox(height: 10),
-          Align(alignment: Alignment.centerLeft, child: Btn('Delete everything here', () => _erase(context), quiet: true)),
+          Align(alignment: Alignment.centerLeft, child: Btn('Delete everything', () => _erase(context), quiet: true)),
           const SizedBox(height: 28),
           Text('About', style: t.titleLarge),
           const SizedBox(height: 4),
@@ -87,11 +90,15 @@ class SettingsPage extends StatelessWidget {
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Delete everything?'),
-        content: const Text('Every game, puzzle, rating and setting on this device goes, for good. Only a file you saved can bring it back.'),
+        content: const Text('Every game, puzzle, rating and setting goes for good, on this device and in the online copy. Your other devices keep what they have. Only they, or a file you saved, can bring it back.'),
         actions: [Btn('Keep it', () => Navigator.pop(c, false), quiet: true), Btn('Delete everything', () => Navigator.pop(c, true))],
       ),
     );
     if (!(sure ?? false)) return;
+    if ((Online.it?.on ?? false) && !await Online.it!.stop()) {
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('The server can’t be reached, so nothing was deleted. Try again in a while.')));
+      return;
+    }
     await Store.it.eraseAll();
     startAgain();
   }

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -7,7 +8,9 @@ import 'package:pawn_takes_king/core/book.dart';
 import 'package:pawn_takes_king/core/puzzles.dart';
 import 'package:pawn_takes_king/core/repertoire.dart';
 import 'package:pawn_takes_king/core/rules.dart';
+import 'package:pawn_takes_king/core/online.dart';
 import 'package:pawn_takes_king/core/store.dart';
+import 'package:pawn_takes_king/core/wire.dart';
 import 'package:pawn_takes_king/features/climb/climb_page.dart';
 import 'package:pawn_takes_king/features/climb/rating_chart.dart';
 import 'package:pawn_takes_king/features/games/faster_frames.dart';
@@ -140,17 +143,86 @@ void main() {
   });
 
   for (final e in sizes.entries) {
+    testWidgets('saved online: on, another account, unlinked, stopped: ${e.key}', (t) async {
+      await open(t, e.value);
+      final s = Store.it, asked = <String>[];
+      final names = <String>{'other_one'};
+      var at = 0;
+      final o = Online.it = Online(await SharedPreferences.getInstance(), s, send: (what, {required key, rev = 0, text, packed = false}) async {
+        final about = jsonEncode({'found': false, 'name': s.name, 'devices': [{'kind': 'iPhone', 'seen': 0, 'here': true}, {'kind': 'Windows computer', 'seen': 0, 'here': false}]});
+        if (what == 'open') {
+          final j = jsonDecode(text!) as Map<String, dynamic>, name = j['name'] as String, found = names.contains(name);
+          if (j['ask'] == true) return Answer(200, body: jsonEncode({'found': found}));
+          names.add(name);
+          asked.add(name);
+          at = 0;
+          return Answer(200, body: jsonEncode({...jsonDecode(about) as Map<String, dynamic>, 'found': found, 'name': name}));
+        }
+        asked.add(what);
+        return switch (what) {
+          'save' => Answer(200, rev: ++at, name: s.name),
+          'read' => Answer(204, rev: at = at == 0 ? 1 : at, name: s.name),
+          _ => Answer(200, body: about),
+        };
+      });
+      addTearDown(() => Online.it = null);
+      Future<void> press(String x) async {
+        if (find.text(x).evaluate().isEmpty) {
+          await t.drag(find.byType(Scrollable).last, const Offset(0, 4000));
+          await t.pumpAndSettle();
+          await t.scrollUntilVisible(find.text(x), 80, scrollable: find.byType(Scrollable).last);
+        }
+        await t.ensureVisible(find.text(x).last);
+        await t.pumpAndSettle();
+        await t.tap(find.text(x).last);
+        await t.pumpAndSettle();
+      }
+
+      s
+        ..picked = {'italian'}
+        ..name = 'a_rather_long_username_there'
+        ..saveYou();
+      expect(o.toAsk, true);
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Settings').hitTestable());
+      await t.pumpAndSettle();
+      expect(asked, isEmpty, reason: 'nothing is sent before a yes');
+      await press('Save online');
+      await press('Save online');
+      expect((o.on, asked.first), (true, s.name));
+      expect(find.textContaining('Windows computer'), findsOneWidget);
+      // Another account: this one is saved, then goes from the device.
+      await press('Another account');
+      await t.enterText(find.byType(TextField).first, 'other_one');
+      await press('Get my games');
+      expect(find.text('Switch to other_one?'), findsOneWidget);
+      await press('Cancel');
+      expect((s.name, s.picked.length), ('a_rather_long_username_there', 1));
+      await press('Get my games');
+      await press('Switch');
+      expect((s.name, s.picked.length), ('other_one', 0));
+      expect(find.textContaining('Your training is back'), findsOneWidget);
+      t.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await t.pumpAndSettle();
+      await press('Unlink');
+      await press('Unlink');
+      expect((s.name, o.on, asked.contains('unlink')), ('', true, true));
+      await press('Stop saving online');
+      await press('Stop and delete it');
+      expect((o.on, o.off, asked.last), (false, true, 'delete'));
+    });
     testWidgets('settings, openings and today’s training fit: ${e.key}', (t) async {
       await open(t, e.value);
       final s = Store.it, nav = t.state<NavigatorState>(find.byType(Navigator).first);
       await t.pumpAndSettle();
       await t.tap(find.byTooltip('Settings').hitTestable());
       await t.pumpAndSettle();
-      Future<void> press(String x) async {
-        await t.scrollUntilVisible(find.text(x), 80, scrollable: find.byType(Scrollable).last);
-        await t.ensureVisible(find.text(x));
+      Future<void> press(String x, {bool button = false}) async {
+        final f = button ? find.widgetWithText(Btn, x) : find.text(x);
+        await t.scrollUntilVisible(f, 80, scrollable: find.byType(Scrollable).last);
+        await t.ensureVisible(f);
         await t.pumpAndSettle();
-        await t.tap(find.text(x));
+        await t.tap(f);
         await t.pumpAndSettle();
       }
 
@@ -161,7 +233,7 @@ void main() {
       expect(s.feel.value, const Feel(sounds: false, board: 2, mode: 'dark'));
       expect(Look.of(t.element(find.text('Dark'))).dark, Look.boards[2].$5);
       expect(Store(await SharedPreferences.getInstance()).feel.value, s.feel.value, reason: 'kept');
-      await press('Delete everything here');
+      await press('Delete everything', button: true);
       await t.tap(find.text('Keep it'));
       await t.pumpAndSettle();
       nav.pop();

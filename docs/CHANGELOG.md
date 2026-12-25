@@ -3,6 +3,17 @@
 Every request, numbered. `[ ]` planned, `[~]` in progress, `[x]` done
 (→ version, date), `[-]` dropped.
 
+## 0.8.0 (requested 2026-12-25: "store it on the server and dish it back out based on their chess.com account"; "maximize convenience but allow breaking the association… easy and transparent about what's happening")
+
+- [x] **10.1 Saved online under your Chess.com name:** type it on any device and
+  your games, puzzles, ratings and progress are there. No password, and the app
+  says so. What was on a device before is added. → 0.8.0 · 2026-12-25
+- [x] **10.2 Several accounts:** Another account switches, each with its own
+  training; Unlink takes a name off a training. → 0.8.0 · 2026-12-25
+- [x] **10.3 Settings show what's going on:** when it was last saved, which
+  devices have it open, and a way to stop and delete the copy. People from
+  before are asked first. → 0.8.0 · 2026-12-25
+
 ## 0.7.0 (requested 2026-12-25: "go down the planner on features")
 
 - [x] **9.1 Where each path ends up:** open a path for a small board of the
