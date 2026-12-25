@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../../core/book.dart';
 import '../../core/bring.dart';
+import '../../core/device.dart' if (dart.library.js_interop) '../../core/device_web.dart';
 import '../../core/files.dart' if (dart.library.js_interop) '../../core/files_web.dart';
 import '../../core/net.dart' if (dart.library.js_interop) '../../core/net_web.dart';
 import '../../core/pgn.dart';
 import '../../core/repertoire.dart';
 import '../../core/store.dart';
+import '../../ui/areas.dart';
 import '../../ui/look.dart';
 import '../../ui/paper.dart';
 import '../../main.dart';
@@ -15,7 +17,10 @@ import 'look_through.dart';
 
 /// Your games from elsewhere: by username, from a file, or pasted.
 class BringPage extends StatefulWidget {
-  const BringPage({super.key});
+  const BringPage({super.key, this.file = false});
+
+  /// Asked for the file part.
+  final bool file;
   @override
   State<BringPage> createState() => _BringPageState();
 }
@@ -136,6 +141,7 @@ class _BringPageState extends State<BringPage> {
   }
 
   void _told(int n, int left) {
+    keepSafe();
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -158,11 +164,38 @@ class _BringPageState extends State<BringPage> {
       enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: l.line, width: 1.5)),
       focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: l.ink, width: 3)),
     );
+    final site = [
+        const SizedBox(height: 24),
+        Text('From Chess.com', style: t.titleLarge),
+        const SizedBox(height: 4),
+        Text('Your last 100 rapid and blitz games, and your rating. Type your username: no password, and it goes to Chess.com only.', style: t.bodyMedium),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _name, style: t.titleMedium, autocorrect: false, enableSuggestions: false, textInputAction: TextInputAction.go,
+          decoration: box('Your username there'), onSubmitted: (_) => _fetch(),
+        ),
+        const SizedBox(height: 10),
+        Align(alignment: Alignment.centerLeft, child: Btn('Get my games', _busy ? null : _fetch, color: Look.red)),
+    ], file = [
+        const SizedBox(height: 26),
+        Text('From a file', style: t.titleLarge),
+        const SizedBox(height: 4),
+        Text('Any site works, Lichess too: export your games there as PGN.', style: t.bodyMedium),
+        const SizedBox(height: 10),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          Btn('Choose a file', _busy ? null : _file),
+          Btn('Paste instead', _busy ? null : () => setState(() => _pasting = !_pasting), quiet: true),
+        ]),
+        if (_pasting) ...[
+          const SizedBox(height: 10),
+          TextField(controller: _paste, style: t.bodyMedium, minLines: 4, maxLines: 8, autocorrect: false, decoration: box('Paste the PGN here')),
+          const SizedBox(height: 10),
+          Align(alignment: Alignment.centerLeft, child: Btn('Read these games', _busy ? null : () => _take(_paste.text))),
+        ],
+    ];
     return Scaffold(
-      appBar: AppBar(backgroundColor: Colors.transparent, scrolledUnderElevation: 0, toolbarHeight: 48),
+      appBar: areaBar(context, Area.games, 'Bring your games'),
       body: PageColumn(width: 560, scroll: _scroll, children: [
-        Text('Bring your games', style: t.headlineLarge),
-        const SizedBox(height: 6),
         Text('Your openings are found, and your real mistakes become puzzles. The games stay on this device.', style: t.bodyLarge),
         if (_said != null || _done) ...[
           const SizedBox(height: 16),
@@ -200,32 +233,7 @@ class _BringPageState extends State<BringPage> {
           const SizedBox(height: 10),
           Picks<String>(options: {for (final p in _players) p: p}, chosen: (_) => false, onPick: (p) => _busy ? null : _add(_read, p, 'file')),
         ],
-        const SizedBox(height: 24),
-        Text('From Chess.com', style: t.titleLarge),
-        const SizedBox(height: 4),
-        Text('Your last 100 rapid and blitz games. Only the username is sent, to Chess.com.', style: t.bodyMedium),
-        const SizedBox(height: 10),
-        TextField(
-          controller: _name, style: t.titleMedium, autocorrect: false, enableSuggestions: false, textInputAction: TextInputAction.go,
-          decoration: box('Your username there'), onSubmitted: (_) => _fetch(),
-        ),
-        const SizedBox(height: 10),
-        Align(alignment: Alignment.centerLeft, child: Btn('Get my games', _busy ? null : _fetch, color: Look.red)),
-        const SizedBox(height: 26),
-        Text('From a file', style: t.titleLarge),
-        const SizedBox(height: 4),
-        Text('Any site works, Lichess too: export your games there as PGN.', style: t.bodyMedium),
-        const SizedBox(height: 10),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          Btn('Choose a file', _busy ? null : _file),
-          Btn('Paste instead', _busy ? null : () => setState(() => _pasting = !_pasting), quiet: true),
-        ]),
-        if (_pasting) ...[
-          const SizedBox(height: 10),
-          TextField(controller: _paste, style: t.bodyMedium, minLines: 4, maxLines: 8, autocorrect: false, decoration: box('Paste the PGN here')),
-          const SizedBox(height: 10),
-          Align(alignment: Alignment.centerLeft, child: Btn('Read these games', _busy ? null : () => _take(_paste.text))),
-        ],
+        ...widget.file ? [...file, ...site] : [...site, ...file],
       ]),
     );
   }

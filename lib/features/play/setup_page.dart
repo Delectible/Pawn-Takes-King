@@ -7,12 +7,12 @@ import '../../core/endings.dart';
 import '../../core/repertoire.dart';
 import '../../core/store.dart';
 import '../../main.dart';
+import '../../ui/areas.dart';
 import '../../ui/look.dart';
 import '../../ui/paper.dart';
 import '../../ui/scene.dart';
 import '../climb/climb_page.dart';
 import '../games/bring_page.dart';
-import '../train/exercise_page.dart';
 import '../train/train_page.dart';
 import 'game.dart';
 import 'help_picker.dart';
@@ -77,7 +77,7 @@ class _SetupPageState extends State<SetupPage> {
     builder: (context, _) {
       final shape = widget.shape, c = s.current, t = context.type;
       final running = c != null && (c['m'] as String).isNotEmpty ? c : null;
-      final moves = running == null ? 0 : ((running['m'] as String).split(' ').length + 1) ~/ 2, due = s.due.length;
+      final moves = running == null ? 0 : ((running['m'] as String).split(' ').length + 1) ~/ 2;
       // The first visit: just play, or start from what you already do.
       final fresh = running == null && s.games.isEmpty && s.brought.isEmpty && s.picked.isEmpty;
       final roomy = shape.wide && shape.h > 620;
@@ -106,19 +106,11 @@ class _SetupPageState extends State<SetupPage> {
         Btn(running == null ? 'Play' : 'Carry on', running == null ? _start : () => _resume(running), wide: true, big: true, color: Look.red),
         const SizedBox(height: 8),
         if (fresh)
-          Row(children: [
-            Expanded(child: Btn('Bring my games', () => Navigator.push(context, page<void>(const BringPage())), quiet: true)),
-            const SizedBox(width: 8),
-            Expanded(child: Btn('Pick openings', () => Navigator.push(context, page<void>(const PickOpenings())), quiet: true)),
-          ])
+          Btn('Connect Chess.com', () => Navigator.push(context, page<void>(const BringPage())), quiet: true)
         else Row(children: [
           if (running != null) ...[Expanded(child: Btn('New game', _start, quiet: true)), const SizedBox(width: 8)],
-          Expanded(
-            child: due > 0
-                ? Btn('$due ${due == 1 ? 'puzzle' : 'puzzles'} due', () => _train(), quiet: true)
-                : s.stage >= 0 && running == null ? _climb() : Btn('Train', widget.onTrain, quiet: true),
-          ),
-          if (due > 0 && s.stage >= 0 && running == null) ...[const SizedBox(width: 8), Expanded(child: _climb())],
+          Expanded(child: Btn(s.trainedToday ? 'Train more' : 'Train today', () => startToday(context), quiet: true)),
+          if (s.stage >= 0 && running == null) ...[const SizedBox(width: 8), Expanded(child: _climb())],
         ]),
       ]);
       final march = marchOf(s.solved), left = march.rank == 8 ? 6 : 8 - march.rank;
@@ -154,13 +146,15 @@ class _SetupPageState extends State<SetupPage> {
             left: max(16, (shape.w - 480) / 2), right: max(16, (shape.w - 480) / 2), top: shape.h + 10, height: HomeShape.panel - 16,
             child: actions,
           ),
+        Positioned(
+          top: MediaQuery.paddingOf(context).top + 6, right: shape.wide ? 10 : 6,
+          child: SettingsButton(color: shape.wide ? null : const Color(0xFFFFEBD0)),
+        ),
       ]);
     },
   );
 
   Widget _climb() => Btn(stages[s.stage].last ? 'Your climb' : 'Climb to ${stages[s.stage].to}', () => Navigator.push(context, page<void>(const ClimbPage())), quiet: true);
-
-  void _train() => Navigator.push(context, page<void>(ExercisePage.mine(s.due.take(10).toList())));
 }
 
 /// An opponent on a square of the board.

@@ -8,6 +8,7 @@ import '../../core/rules.dart';
 import '../../core/store.dart';
 import '../../ui/board.dart';
 import '../../main.dart';
+import '../../ui/areas.dart';
 import '../../ui/look.dart';
 import '../../ui/paper.dart';
 import '../play/play_page.dart';
@@ -24,7 +25,7 @@ class Exercise {
   Exercise.pack(PackPuzzle p, {this.step})
     : pack = p, mine = null, drillKey = null,
       fen = p.fen, moves = p.moves, accept = const [], youStart = false,
-      title = p.phase.label,
+      title = '${p.phase.label} puzzle',
       after = '${themeWords(p.theme)}.';
   Exercise.drill(Opening o, Drill d)
     : step = null, drillKey = '${o.id}/${d.name}', mine = null, pack = null,
@@ -44,20 +45,24 @@ class Exercise {
   final List<String> moves, accept;
   final bool youStart;
 
+  Area get area => mine != null ? Area.mistakes : drillKey != null ? Area.openings : Area.puzzles;
   bool get white => Pos(fen).whiteToMove == youStart;
   void record(Store s, {required bool right}) {
     if (mine case final p?) s.answered(p, right);
-    if (pack case final p?) s.answeredPack(p.id, p.rating, right);
+    if (pack case final p?) s.answeredPack(p.id, p.rating, right, p.phase);
     if (drillKey case final k?) s.drilled(k, right);
     if (step case final x? when right) s.stepDone(x);
   }
 }
 
 class ExercisePage extends StatefulWidget {
-  const ExercisePage(this.items, {super.key});
-  ExercisePage.mine(List<MyPuzzle> p, {super.key}) : items = [for (final x in p) Exercise.mine(x)];
-  ExercisePage.pack(List<PackPuzzle> p, {super.key}) : items = [for (final x in p) Exercise.pack(x)];
+  const ExercisePage(this.items, {super.key, this.today = false});
+  ExercisePage.mine(List<MyPuzzle> p, {super.key}) : today = false, items = [for (final x in p) Exercise.mine(x)];
+  ExercisePage.pack(List<PackPuzzle> p, {super.key}) : today = false, items = [for (final x in p) Exercise.pack(x)];
   final List<Exercise> items;
+
+  /// Today's training: a mix.
+  final bool today;
   @override
   State<ExercisePage> createState() => _ExercisePageState();
 }
@@ -167,11 +172,9 @@ class _ExercisePageState extends State<ExercisePage> {
     final want = _yours ? _x.moves[_ply] : null;
     final prompt = _x.drillKey != null ? 'Play the next move of the line' : '${_x.white ? 'White' : 'Black'} to move. Find the best move';
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.transparent, scrolledUnderElevation: 0, toolbarHeight: 48, titleSpacing: 0,
-        title: Text(_x.title, style: t.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
-        actions: [Padding(padding: const EdgeInsets.only(right: 16), child: Text('${_i + 1} of ${widget.items.length}', style: t.bodySmall))],
-      ),
+      appBar: areaBar(context, _x.area, _x.title, actions: [
+        Padding(padding: const EdgeInsets.only(right: 16), child: Text('${_i + 1} of ${widget.items.length}', style: t.titleMedium!.copyWith(color: const Color(0xFFFFF7E9)))),
+      ]),
       body: SafeArea(
         child: BoardSplit(
           board: Board(

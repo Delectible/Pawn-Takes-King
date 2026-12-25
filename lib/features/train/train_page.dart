@@ -1,19 +1,35 @@
 import 'package:flutter/material.dart';
 
+import '../../core/endings.dart';
 import '../../core/puzzles.dart';
 import '../../core/repertoire.dart';
 import '../../core/rules.dart';
 import '../../core/store.dart';
+import '../../core/today.dart';
 import '../../main.dart';
+import '../../ui/areas.dart';
 import '../../ui/look.dart';
 import '../../ui/paper.dart';
 import '../climb/climb_page.dart';
 import '../games/bring_page.dart';
+import '../games/look_through.dart';
+import '../play/play_page.dart';
 import 'exercise_page.dart';
 
 Future<void> trainPack(BuildContext context, {Opening? opening, Phase? phase}) async {
   final p = (await Pack.load()).pick(Store.it, opening: opening, phase: phase);
   if (context.mounted) await Navigator.push(context, page(ExercisePage.pack(p)));
+}
+
+/// Ten things, ready to go: what's due, then puzzles.
+Future<void> startToday(BuildContext context) async {
+  final d = Today(Store.it), p = d.pick(await Pack.load());
+  if (!context.mounted) return;
+  await Navigator.push(context, page<void>(ExercisePage([
+    for (final x in d.mistakes) Exercise.mine(x),
+    for (final (o, x) in d.lines) Exercise.drill(o, x),
+    for (final x in p) Exercise.pack(x),
+  ], today: true)));
 }
 
 class TrainPage extends StatelessWidget {
@@ -23,14 +39,40 @@ class TrainPage extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Store.it,
     builder: (context, _) {
-      final s = Store.it, t = context.type, due = s.due, yours = s.yours, march = marchOf(s.solved);
+      final s = Store.it, t = context.type, due = s.due.length, yours = s.yours, march = marchOf(s.solved), n = due > 10 ? 10 : due;
+      final lines = [for (final o in yours) for (final d in o.drills) if (s.drillIsDue('${o.id}/${d.name}')) Exercise.drill(o, d)];
+      final known = endings.where((e) => (s.plan['end/${e.id}'] ?? 0) > 0).length;
+      final ending = endings.where((e) => (s.plan['end/${e.id}'] ?? 0) == 0).firstOrNull;
       return PageColumn(children: [
-        Text('Train', style: t.headlineLarge),
-        const SizedBox(height: 14),
+        const TabTitle('Train'),
+        const SizedBox(height: 12),
+        const _TodayCard(),
+        const SizedBox(height: 18),
         const ClimbCard(),
-        const SizedBox(height: 22),
-        March(march.rank, height: 118),
-        const SizedBox(height: 10),
+        AreaCard(
+          Area.mistakes, title: 'Your mistakes',
+          text: s.mine.isEmpty ? 'Play a game. What you miss turns into puzzles here.' : due == 0 ? '${s.mine.length} saved, none due today.' : '$due due of ${s.mine.length} saved.',
+          go: due == 0 ? null : 'Solve $n', onGo: () => Navigator.push(context, page<void>(ExercisePage.mine(s.due.take(10).toList()))),
+          child: (LookThrough.it?.left ?? 0) > 0 ? const LookStatus() : null,
+        ),
+        AreaCard(
+          Area.openings, title: 'Openings', onTap: () => Navigator.push(context, page<void>(const OpeningsPage())),
+          text: yours.isEmpty ? 'Choose the ones you play, and learn their lines.' : '${yours.length} of yours. ${lines.isEmpty ? 'Lines up to date.' : '${lines.length} ${lines.length == 1 ? 'line' : 'lines'} to learn.'}',
+          go: yours.isEmpty ? 'Choose openings' : lines.isEmpty ? null : 'Learn ${lines.length > 3 ? 3 : lines.length}',
+          onGo: () => Navigator.push(context, page<void>(yours.isEmpty ? const OpeningsPage() : ExercisePage(lines.take(3).toList()))),
+        ),
+        AreaCard(
+          Area.endings, title: 'Endings', onTap: () => Navigator.push(context, page<void>(const EndingsPage([]))),
+          text: '$known of ${endings.length} known. Play them out against best defence.',
+          go: ending == null ? null : 'Play one', onGo: () => playOn(context, ending!.fen, white: ending.white, ending: ending),
+        ),
+        AreaCard(
+          Area.puzzles, title: 'Puzzles', text: 'Close to your level, now ${s.rating}.', go: 'Start 8', onGo: () => trainPack(context),
+          child: Wrap(spacing: 8, runSpacing: 8, children: [for (final p in Phase.values) Btn(p.label, () => trainPack(context, phase: p), quiet: true)]),
+        ),
+        const SizedBox(height: 12),
+        March(march.rank, height: 110),
+        const SizedBox(height: 8),
         Row(children: [
           Expanded(
             child: Text(
@@ -45,66 +87,34 @@ class TrainPage extends StatelessWidget {
             Semantics(label: march.crowns == 1 ? 'crown' : 'crowns', child: const Crown(size: 28)),
           ],
         ]),
-        const SizedBox(height: 18),
-        _Card(
-          title: 'Puzzles from your games',
-          text: s.mine.isEmpty
-              ? 'Play a game. Your real mistakes turn into puzzles here.'
-              : due.isEmpty ? '${s.mine.length} saved, none due today.' : '${due.length} due of ${s.mine.length} saved.',
-          action: due.isEmpty ? null : ('Solve ${due.length > 10 ? 10 : due.length}', () => Navigator.push(context, page(ExercisePage.mine(due.take(10).toList())))),
-        ),
-        const Padding(padding: EdgeInsets.only(top: 12), child: LookStatus()),
-        const SizedBox(height: 26),
-        Row(children: [
-          Expanded(child: Text('Your openings', style: t.titleLarge)),
-          Btn(yours.isEmpty ? 'Choose' : 'Change', () => Navigator.push(context, page(const PickOpenings())), quiet: true),
-        ]),
-        const SizedBox(height: 10),
-        if (yours.isEmpty)
-          ...[
-          Text('Choose the ones you play, or bring in games you’ve played: the ones you use show up here by themselves.', style: t.bodyLarge),
-          const SizedBox(height: 10),
-          Align(alignment: Alignment.centerLeft, child: Btn('Bring my games', () => Navigator.push(context, page<void>(const BringPage())))),
-        ]
-        else
-          for (final o in yours) ...[_OpeningRow(o), const SizedBox(height: 8)],
-        const SizedBox(height: 26),
-        Row(children: [
-          Expanded(child: Text('Endings to know', style: t.titleLarge)),
-          Btn('Play them out', () => Navigator.push(context, page(const EndingsPage([]))), quiet: true),
-        ]),
-        const SizedBox(height: 26),
-        Text('Mixed puzzles', style: t.titleLarge),
-        const SizedBox(height: 4),
-        Text('Close to your puzzle level, now ${s.rating}.', style: t.bodySmall),
-        const SizedBox(height: 10),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          Btn('Any phase', () => trainPack(context)),
-          for (final p in Phase.values) Btn(p.label, () => trainPack(context, phase: p), quiet: true),
-        ]),
       ]);
     },
   );
 }
 
-class _Card extends StatelessWidget {
-  const _Card({required this.title, required this.text, this.action});
-  final String title, text;
-  final (String, VoidCallback)? action;
+/// The one thing to tap when you don't want to choose.
+class _TodayCard extends StatelessWidget {
+  const _TodayCard();
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(16),
-    decoration: ShapeDecoration(color: context.look.card, shape: const CutBorder(cut: 20)),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text(title, style: context.type.titleLarge),
-      const SizedBox(height: 4),
-      Text(text, style: context.type.bodyLarge),
-      if (action != null) ...[
+  Widget build(BuildContext context) {
+    const on = Color(0xFFFFF7E9);
+    final s = Store.it, t = context.type, d = Today(s), n = s.daysThisWeek;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: ShapeDecoration(color: Area.play.color, shape: const CutBorder(cut: 24)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(s.trainedToday ? 'Done for today. More?' : 'Today’s training', style: t.titleLarge!.copyWith(fontSize: 30, color: on)),
+        const SizedBox(height: 4),
+        Text('About ten minutes: ${d.words}', style: t.bodyLarge!.copyWith(color: on)),
         const SizedBox(height: 12),
-        Align(alignment: Alignment.centerLeft, child: Btn(action!.$1, action!.$2, color: Look.red)),
-      ],
-    ]),
-  );
+        Row(children: [
+          Btn('Start', () => startToday(context)),
+          const SizedBox(width: 14),
+          if (n > 0) Expanded(child: Text('You trained on $n of the last 7 days.', style: t.bodyMedium!.copyWith(color: on))),
+        ]),
+      ]),
+    );
+  }
 }
 
 class _OpeningRow extends StatelessWidget {
@@ -159,11 +169,8 @@ class OpeningPage extends StatelessWidget {
       final due = o.drills.where((d) => s.drillIsDue('${o.id}/${d.name}')).toList();
       void drill(List<Drill> d) => Navigator.push(context, page(ExercisePage([for (final x in d) Exercise.drill(o, x)])));
       return Scaffold(
-        appBar: AppBar(backgroundColor: Colors.transparent, scrolledUnderElevation: 0, toolbarHeight: 48),
+        appBar: areaBar(context, Area.openings, o.name, sub: 'You play ${o.white ? 'White' : 'Black'}'),
         body: PageColumn(children: [
-          Text(o.name, style: t.headlineLarge),
-          Text('You play ${o.white ? 'White' : 'Black'}', style: t.bodySmall),
-          const SizedBox(height: 14),
           March(s.rankOfOpening(o), height: 96),
           const SizedBox(height: 6),
           Text('A line that comes back right three times is yours. Learn them all to crown the opening.', style: t.bodySmall),
@@ -219,23 +226,30 @@ class OpeningPage extends StatelessWidget {
   );
 }
 
-class PickOpenings extends StatelessWidget {
-  const PickOpenings({super.key});
+/// Your openings with their lines, then all the others to add.
+class OpeningsPage extends StatelessWidget {
+  const OpeningsPage({super.key});
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Store.it,
     builder: (context, _) {
-      final s = Store.it, t = context.type;
+      final s = Store.it, t = context.type, yours = s.yours;
       return Scaffold(
-        appBar: AppBar(backgroundColor: Colors.transparent, scrolledUnderElevation: 0, toolbarHeight: 48),
+        appBar: areaBar(context, Area.openings, 'Openings'),
         body: PageColumn(children: [
-          Text('What do you usually play?', style: t.headlineLarge),
-          const SizedBox(height: 6),
-          Text('Pick as many as you like. Openings you play in games are added by themselves.', style: t.bodyLarge),
-          for (final g in groups) ...[
-            const SizedBox(height: 24),
-            Text(g, style: t.titleLarge),
+          if (yours.isNotEmpty) ...[
+            Text('Yours', style: t.headlineLarge),
             const SizedBox(height: 10),
+            for (final o in yours) ...[_OpeningRow(o), const SizedBox(height: 8)],
+            const SizedBox(height: 20),
+          ],
+          Text(yours.isEmpty ? 'What do you usually play?' : 'Add or remove', style: yours.isEmpty ? t.headlineLarge : t.titleLarge),
+          const SizedBox(height: 6),
+          Text('Tick as many as you like. Openings from your games are added by themselves.', style: t.bodyMedium),
+          for (final g in groups) ...[
+            const SizedBox(height: 18),
+            Text(g, style: t.titleMedium),
+            const SizedBox(height: 8),
             Picks<Opening>(
               options: {for (final o in openings.where((o) => o.group == g)) o: o.name},
               chosen: (o) => s.picked.contains(o.id),
@@ -245,8 +259,6 @@ class PickOpenings extends StatelessWidget {
               },
             ),
           ],
-          const SizedBox(height: 28),
-          Btn('Done', () => Navigator.pop(context), wide: true),
         ]),
       );
     },

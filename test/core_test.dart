@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:chess/chess.dart' as ch;
+import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pawn_takes_king/core/book.dart';
 import 'package:pawn_takes_king/core/engine.dart';
@@ -12,7 +13,9 @@ import 'package:pawn_takes_king/core/puzzles.dart';
 import 'package:pawn_takes_king/core/repertoire.dart';
 import 'package:pawn_takes_king/core/rules.dart';
 import 'package:pawn_takes_king/core/store.dart';
+import 'package:pawn_takes_king/core/today.dart';
 import 'package:pawn_takes_king/features/play/game.dart';
+import 'package:pawn_takes_king/ui/look.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fakes.dart';
@@ -461,4 +464,77 @@ void main() {
     expect(await slow, isNotEmpty);
     expect(w.elapsedMilliseconds, lessThan(2000));
   }, skip: Process.runSync('which', ['node']).exitCode != 0 ? 'needs Node' : false);
+
+  group('what is kept about you', () {
+    GameRecord g(String id, String from) => GameRecord(id: id, at: DateTime(2026), white: true, level: 0, moves: const ['e2e4', 'e7e5'], result: 'won', opening: null, notes: [], from: from, yours: 1200, pace: 'rapid', looked: false);
+    MyPuzzle z(String id) => MyPuzzle(id: id, fen: Pos.start().fen, accept: const ['e2e4'], pv: const ['e2e4'], played: 'a2a3', phase: Phase.opening, due: DateTime(2026));
+
+    test('disconnecting forgets the name, ratings, games and puzzles from there, and only those', () async {
+      SharedPreferences.setMockInitialValues({'you.bad': 'secret-name'});
+      final p = await SharedPreferences.getInstance(), s = Store(p);
+      s
+        ..name = 'secret-name'
+        ..saveSite({'chess_rapid': {'last': {'rating': 1200, 'date': 1}, 'best': {'rating': 1300}}})
+        ..bring([g('b1-1', 'Chess.com'), g('b1-11', 'file')])
+        ..addGame(g('5', ''), [z('5-0')]);
+      s.lookedAt(s.brought.firstWhere((x) => x.id == 'b1-1'), [], [z('x')]);
+      s.lookedAt(s.brought.firstWhere((x) => x.id == 'b1-11'), [], [z('x')]);
+      final gone = s.brought.firstWhere((x) => x.from == 'Chess.com');
+      s.forgetSite();
+      // The engine was still busy with one of them.
+      s.lookedAt(gone, [], [z('x')]);
+      final all = [for (final k in p.getKeys()) p.getString(k)].join();
+      expect(all.contains('secret-name') || all.contains('Chess.com'), false);
+      expect(s.site, isEmpty);
+      expect([for (final x in s.mine) x.id], ['5-0', 'b1-11-0']);
+      expect(s.brought.single.id, 'b1-11');
+      expect(s.games.single.id, '5');
+    });
+
+    test('deleting everything leaves nothing, and nothing is written after it', () async {
+      SharedPreferences.setMockInitialValues({});
+      final p = await SharedPreferences.getInstance(), s = Store(p)..name = 'me';
+      s.saveYou();
+      await s.eraseAll();
+      s
+        ..saveYou()
+        ..addGame(g('5', ''), []);
+      expect(p.getKeys(), isEmpty);
+    });
+
+    test('days trained and the phase missed most', () async {
+      SharedPreferences.setMockInitialValues({});
+      var now = DateTime(2026, 3, 27, 23, 50);
+      final s = Store(await SharedPreferences.getInstance(), now: () => now);
+      expect((s.trainedToday, s.weakest), (false, null));
+      for (var i = 0; i < 12; i++) {
+        s
+          ..answeredPack('e$i', 900, i.isEven, Phase.ending)
+          ..answeredPack('o$i', 900, true, Phase.opening);
+      }
+      expect((s.trainedToday, s.weakest), (true, Phase.ending));
+      now = now.add(const Duration(minutes: 20));
+      expect((s.trainedToday, s.daysThisWeek), (false, 1));
+      s.drilled('italian/x', true);
+      expect(s.daysThisWeek, 2);
+      final again = Store(await SharedPreferences.getInstance(), now: () => now);
+      expect((again.daysThisWeek, again.weakest), (2, Phase.ending));
+      now = now.add(const Duration(days: 8));
+      expect(s.daysThisWeek, 0);
+      expect(Today(s).words, '10 puzzles, mostly endings.');
+    });
+  });
+
+  test('the paths stand out on every board', () {
+    double lum(Color c) => c.computeLuminance();
+    for (final b in Look.boards) {
+      for (final sq in [b.$2, b.$3, b.$4, b.$5]) {
+        for (final p in Look.paths) {
+          final a = lum(sq), z = lum(p), on = (max(a, z) + .05) / (min(a, z) + .05), rim = 1.05 / (a + .05);
+          // The colour itself, or its white rim, against the square.
+          expect(max(on, rim), greaterThan(2.4), reason: '${b.$1} $sq $p');
+        }
+      }
+    }
+  });
 }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/judge.dart';
 import '../../core/rules.dart';
 import '../../ui/board.dart';
+import '../../ui/areas.dart';
 import '../../ui/look.dart';
 import '../../ui/paper.dart';
 
@@ -64,10 +65,7 @@ class _WhyPageState extends State<WhyPage> {
     final t = context.type, l = context.look, white = widget.from.whiteToMove;
     final played = widget.from.san(widget.played);
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.transparent, scrolledUnderElevation: 0, toolbarHeight: 48, titleSpacing: 0,
-        title: Text('Why not $played?', style: t.titleMedium),
-      ),
+      appBar: areaBar(context, Area.mistakes, 'Why not $played?'),
       body: SafeArea(
         child: BoardSplit(
           board: Board(

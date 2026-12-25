@@ -2,8 +2,12 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 
 import '../core/rules.dart';
+import '../core/sound.dart' if (dart.library.js_interop) '../core/sound_web.dart';
+import '../core/store.dart';
 import 'art.dart';
 import 'chance_bar.dart';
 import 'look.dart';
@@ -157,6 +161,68 @@ class _BoardState extends State<Board> with TickerProviderStateMixin {
     _bob.repeat().ignore();
   }
 
+  // --- Keys: arrows go over the squares, Enter picks up and sets down, Escape
+  // lets go, and a move can be typed as it's written (Nf3, e4, O-O).
+
+  final _focus = FocusNode();
+  String? _cursor;
+  String _typed = '';
+
+  static final _arrows = {
+    LogicalKeyboardKey.arrowLeft: (-1, 0), LogicalKeyboardKey.arrowRight: (1, 0),
+    LogicalKeyboardKey.arrowUp: (0, 1), LogicalKeyboardKey.arrowDown: (0, -1),
+  };
+
+  KeyEventResult _key(FocusNode _, KeyEvent e) {
+    if (e is KeyUpEvent || widget.onMove == null || _promo.isNotEmpty) return KeyEventResult.ignored;
+    if (HardwareKeyboard.instance.isControlPressed || HardwareKeyboard.instance.isMetaPressed || HardwareKeyboard.instance.isAltPressed) return KeyEventResult.ignored;
+    if (_arrows[e.logicalKey] case (final int x, final int y)?) {
+      final k = widget.whiteBelow ? 1 : -1, c = _cursor;
+      setState(() => _cursor = c == null
+          ? _sel ?? (widget.whiteBelow ? 'e2' : 'd7')
+          : sq((fileOf(c) + x * k).clamp(0, 7), (rankOf(c) + y * k).clamp(0, 7)));
+      return KeyEventResult.handled;
+    }
+    if (e.logicalKey == LogicalKeyboardKey.enter || e.logicalKey == LogicalKeyboardKey.space) {
+      if (_cursor case final c?) _pick(c);
+      return KeyEventResult.handled;
+    }
+    if (e.logicalKey == LogicalKeyboardKey.escape && (_sel != null || _typed.isNotEmpty)) {
+      setState(() => _sel = null);
+      _typed = '';
+      return KeyEventResult.handled;
+    }
+    if (e.character case final c? when RegExp(r'^[a-hA-H1-8KQRBNxO0=-]$').hasMatch(c)) {
+      _type(c);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  static String _plain(String san) => san.replaceAll(RegExp('[+#x=]'), '').replaceAll('0', 'O');
+
+  void _type(String c) {
+    final all = {for (final m in widget.pos.legal) m.uci: _plain(widget.pos.san(m.uci))};
+    var t = _typed + _plain(c);
+    if (!all.values.any((s) => s.startsWith(t))) t = _plain(c);
+    _typed = t;
+    // Played as soon as it can only be one: O-O waits for a third O.
+    final hit = all.entries.where((e) => e.value.startsWith(t)).toList();
+    if (hit.length == 1 && hit.single.value == t) {
+      _typed = '';
+      _sel = null;
+      widget.onMove!(hit.single.key);
+    }
+  }
+
+  /// Picks up what's there, or puts down what's held.
+  void _pick(String s) {
+    if (widget.onMove == null || _promo.isNotEmpty) return;
+    if (_sel case final from? when _from(from).any((m) => m.to == s)) return _try(from, s);
+    final mine = widget.pos.at(s)?.$2 == widget.pos.whiteToMove;
+    setState(() => _sel = mine && _sel != s ? s : null);
+  }
+
   /// How high the piece now moving was when it set off.
   double _off = 0;
   bool _wasSelected = false;
@@ -179,7 +245,15 @@ class _BoardState extends State<Board> with TickerProviderStateMixin {
     _bob.dispose();
     _sink.dispose();
     _drag.dispose();
+    _focus.dispose();
     super.dispose();
+  }
+
+  /// Heard as the piece lands. Not when a whole other position comes.
+  void _sound(Pos old) {
+    if (!Store.it.feel.value.sounds || widget.last == null || !old.isLegal(widget.last!) || old.play(widget.last!).key != widget.pos.key) return;
+    final p = widget.pos, took = p.pieces.length < old.pieces.length;
+    knock(p.isOver ? Knock.end : p.isCheck ? Knock.check : took ? Knock.take : Knock.move, after: _still || _dropped != null ? 0 : .2);
   }
 
   static String _ways(List<Trail> t) => [for (final x in t) '${x.uci}${x.badge}'].join();
@@ -201,6 +275,8 @@ class _BoardState extends State<Board> with TickerProviderStateMixin {
         }
       }
       _promo = [];
+      _typed = '';
+      _sound(old.pos);
       _slide.value = 0;
       _still ? _slide.value = 1 : _slide.forward();
       if (!widget.pos.isMate) {
@@ -287,6 +363,7 @@ class _BoardState extends State<Board> with TickerProviderStateMixin {
     _dropped = null;
     final mine = widget.pos.at(s)?.$2 == widget.pos.whiteToMove;
     setState(() {
+      _cursor = null;
       _down = e.localPosition;
       _wasSelected = _sel == s;
       if (mine) _sel = s;
@@ -341,8 +418,14 @@ class _BoardState extends State<Board> with TickerProviderStateMixin {
     final dragging = _drag.value == null ? null : _pieces.where((p) => p.square == _sel).firstOrNull;
     return Center(
       child: Semantics(
+        container: true, explicitChildNodes: true,
         label: 'Chess board, ${widget.pos.whiteToMove ? 'White' : 'Black'} to move',
-        child: Listener(
+        child: Focus(
+          focusNode: _focus,
+          canRequestFocus: widget.onMove != null,
+          autofocus: widget.onMove != null,
+          onKeyEvent: _key,
+          child: Listener(
           behavior: HitTestBehavior.opaque,
           onPointerDown: _pointerDown,
           onPointerMove: _pointerMove,
@@ -372,8 +455,16 @@ class _BoardState extends State<Board> with TickerProviderStateMixin {
                 Positioned.fill(
                   child: RepaintBoundary(child: IgnorePointer(child: CustomPaint(painter: _DragPainter(PieceSheet.of(_s * 1.3, MediaQuery.devicePixelRatioOf(context)), dragging.type, dragging.white, _s * 1.3, _drag)))),
                 ),
+              if (_cursor case final c? when widget.onMove != null)
+                Positioned.fromRect(
+                  rect: _at(c) & Size.square(_s),
+                  child: IgnorePointer(child: DecoratedBox(decoration: BoxDecoration(border: Border.all(color: inkColor, width: 4)), child: DecoratedBox(decoration: BoxDecoration(border: Border.all(color: Colors.white, width: 2))))),
+                ),
+              // For screen readers: what stands where, and a tap on it.
+              Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _Spoken(widget.pos, _sel, to, _at, _s, widget.onMove == null ? null : _pick)))),
               if (_promo.isNotEmpty) _choosePromo(l),
             ]),
+          ),
           ),
         ),
       ),
@@ -406,6 +497,39 @@ class _BoardState extends State<Board> with TickerProviderStateMixin {
       ),
     ),
   );
+}
+
+/// Draws nothing: names the squares for a screen reader, when there is one.
+class _Spoken extends CustomPainter {
+  _Spoken(this.pos, this.sel, this.to, this.at, this.s, this.onPick);
+  final Pos pos;
+  final String? sel;
+  final Set<String> to;
+  final Offset Function(String) at;
+  final double s;
+  final ValueChanged<String>? onPick;
+  @override
+  void paint(Canvas canvas, Size size) {}
+
+  @override
+  SemanticsBuilderCallback get semanticsBuilder => (_) => [
+    for (var r = 7; r >= 0; r--)
+      for (var f = 0; f < 8; f++)
+        if (sq(f, r) case final n)
+          CustomPainterSemantics(
+            rect: at(n) & Size.square(s),
+            properties: SemanticsProperties(
+              label: '$n${switch (pos.at(n)) { (final t, final w) => ', ${w ? 'white' : 'black'} ${pieceName[t]}', null => '' }}${to.contains(n) ? ', can go here' : ''}',
+              selected: n == sel ? true : null, button: onPick != null, textDirection: TextDirection.ltr,
+              onTap: onPick == null ? null : () => onPick!(n),
+            ),
+          ),
+  ];
+
+  @override
+  bool shouldRepaint(_Spoken o) => false;
+  @override
+  bool shouldRebuildSemantics(_Spoken o) => o.pos != pos || o.sel != sel || o.s != s || (o.onPick == null) != (onPick == null) || o.at('a1') != at('a1');
 }
 
 class _Squares extends CustomPainter {

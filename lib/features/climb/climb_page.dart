@@ -1,18 +1,16 @@
 import 'package:flutter/material.dart';
 
-import '../../core/book.dart';
-import '../../core/bring.dart';
 import '../../core/climb.dart';
 import '../../core/endings.dart';
-import '../../core/net.dart' if (dart.library.js_interop) '../../core/net_web.dart';
 import '../../core/puzzles.dart';
 import '../../core/store.dart';
 import '../../main.dart';
+import '../../ui/areas.dart';
 import '../../ui/look.dart';
 import '../../ui/paper.dart';
 import '../../ui/swipe.dart';
 import '../games/bring_page.dart';
-import '../games/look_through.dart';
+import '../games/chess_com.dart';
 import '../play/play_page.dart';
 import '../play/setup_page.dart';
 import '../train/exercise_page.dart';
@@ -34,7 +32,7 @@ Future<void> doStep(BuildContext context, Stage g, ClimbStep x) async {
       to = all.isEmpty ? const BringPage() : ExercisePage([for (final p in all.take(n)) Exercise.mine(p, step: x.id)]);
     case Kind.lines:
       final all = [for (final o in s.yours) for (final d in o.drills) if ((s.drillBox['${o.id}/${d.name}'] ?? 0) == 0) Exercise.drill(o, d)];
-      to = s.yours.isEmpty || all.isEmpty ? const PickOpenings() : ExercisePage(all.take(3).toList());
+      to = s.yours.isEmpty || all.isEmpty ? const OpeningsPage() : ExercisePage(all.take(3).toList());
     case Kind.ends:
       to = EndingsPage(x.ends);
     case Kind.clean:
@@ -51,8 +49,6 @@ class ClimbPage extends StatefulWidget {
 }
 
 class _ClimbPageState extends State<ClimbPage> {
-  bool _busy = false;
-  String? _said;
   int? _see;
   Store get s => Store.it;
 
@@ -61,51 +57,18 @@ class _ClimbPageState extends State<ClimbPage> {
     super.initState();
     // Asks the site by itself, but not each time you look.
     final at = s.site['at'] as int? ?? 0;
-    if (s.name.isNotEmpty && s.now().millisecondsSinceEpoch - at > 3 * 3600 * 1000) SwipeRoute.done.then((_) => mounted ? _update() : null).ignore();
-  }
-
-  Future<void> _update() async {
-    if (_busy) return;
-    setState(() {
-      _busy = true;
-      _said = 'Asking Chess.com…';
-    });
-    String? say;
-    try {
-      Book? book;
-      try {
-        book = await Book.load();
-      } catch (e) {
-        debugPrint('book: $e');
-      }
-      final r = await sync(s, s.name, getText, book: book, say: (t) => mounted ? setState(() => _said = t) : null);
-      say = r.added == 0 ? 'No new games. Chess.com can take an hour or more to publish one.' : '${r.added} new ${r.added == 1 ? 'game' : 'games'}.';
-      LookThrough.it?.run().ignore();
-    } on NetFail {
-      say = 'Chess.com didn’t answer. This is what I knew last.';
-    } catch (e) {
-      debugPrint('sync: $e');
-      say = 'Chess.com sent something unexpected. This is what I knew last.';
-    }
-    if (mounted) {
-      setState(() {
-        _busy = false;
-        _said = say;
-      });
-    }
+    if (s.name.isNotEmpty && s.now().millisecondsSinceEpoch - at > 3 * 3600 * 1000) SwipeRoute.done.then((_) => mounted ? ChessCom.it.update() : null).ignore();
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(backgroundColor: Colors.transparent, scrolledUnderElevation: 0, toolbarHeight: 48),
+    appBar: areaBar(context, Area.climb, 'Your climb'),
     body: ListenableBuilder(
       listenable: s,
       builder: (context, _) {
         final t = context.type, at = s.stage, weak = Weak(s);
         final see = (_see ?? at).clamp(-1, stages.length - 1);
         return PageColumn(children: [
-          Text('Your climb', style: t.headlineLarge),
-          const SizedBox(height: 14),
           if (s.ratings.isNotEmpty) _rating(context) else ..._ask(context),
           if (see >= 0) ...[
             const SizedBox(height: 28),
@@ -196,16 +159,19 @@ class _ClimbPageState extends State<ClimbPage> {
         ),
         if (s.name.isNotEmpty) ...[
           const SizedBox(height: 10),
-          Row(children: [
-            Expanded(
-              child: Semantics(
-                liveRegion: true,
-                child: Text(_said ?? 'Last asked on ${dayOf(s.site['at'] as int? ?? p.last.$1)}.', style: t.bodySmall),
+          ListenableBuilder(
+            listenable: ChessCom.it,
+            builder: (context, _) => Row(children: [
+              Expanded(
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(ChessCom.it.said ?? 'Last asked ${dayAgo(s.site['at'] as int? ?? p.last.$1, s.now())}.', style: t.bodySmall),
+                ),
               ),
-            ),
-            const SizedBox(width: 10),
-            Btn('Update', _busy ? null : _update, quiet: true),
-          ]),
+              const SizedBox(width: 10),
+              Btn('Update', ChessCom.it.busy ? null : ChessCom.it.update, quiet: true),
+            ]),
+          ),
         ],
       ]),
     );
@@ -287,30 +253,17 @@ class ClimbCard extends StatelessWidget {
   const ClimbCard({super.key});
   @override
   Widget build(BuildContext context) {
-    final s = Store.it, t = context.type, l = context.look, at = s.stage;
+    final s = Store.it, t = context.type, at = s.stage;
     final g = at < 0 ? null : stages[at], next = g == null ? null : nextStep(s, g, Weak(s)), r = s.ratings.lastOrNull?.$2;
     void open() => Navigator.push(context, page<void>(const ClimbPage()));
-    return Sheet(
-      onTap: open,
-      padding: const EdgeInsets.all(16),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          Expanded(child: Text(g == null ? 'Climb to the next range' : g.last ? 'Staying above ${g.from}' : 'The way to ${g.to}', style: t.titleLarge)),
-          if (r != null) Text('$r', style: t.titleLarge),
-          Icon(Icons.chevron_right, color: l.soft),
-        ]),
-        const SizedBox(height: 4),
-        if (g == null)
-          Text('Your rating, and a plan made for it.', style: t.bodyLarge)
-        else ...[
-          SmallMarch(2 + (shareOf(s, g) * 6).floor(), width: 140, height: 14),
-          const SizedBox(height: 10),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: next == null ? Btn('See your climb', open) : Btn('Next: ${next.title}', () => doStep(context, g, next), color: Look.red),
-          ),
-        ],
-      ]),
+    return AreaCard(
+      Area.climb, onTap: open,
+      title: g == null ? 'Your climb' : g.last ? 'Stay above ${g.from}' : 'Climb to ${g.to}',
+      side: r == null ? null : Text('$r', style: t.titleLarge),
+      text: g == null ? 'Your rating, and a plan for the next range.' : next == null ? 'This plan is done.' : 'Next: ${next.title}.',
+      go: g == null ? 'Make my plan' : next == null ? 'See your climb' : 'Do the next step',
+      onGo: g == null || next == null ? open : () => doStep(context, g, next),
+      child: g == null ? null : Align(alignment: Alignment.centerLeft, child: SmallMarch(2 + (shareOf(s, g) * 6).floor(), width: 140, height: 14)),
     );
   }
 }
@@ -321,7 +274,7 @@ class EndingsPage extends StatelessWidget {
   final List<String> ids;
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(backgroundColor: Colors.transparent, scrolledUnderElevation: 0, toolbarHeight: 48),
+    appBar: areaBar(context, Area.endings, 'Endings'),
     body: ListenableBuilder(
       listenable: Store.it,
       builder: (context, _) {

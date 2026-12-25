@@ -9,6 +9,7 @@ import '../../core/repertoire.dart';
 import '../../core/store.dart';
 import '../../main.dart';
 import '../../ui/board.dart';
+import '../../ui/areas.dart';
 import '../../ui/look.dart';
 import '../../ui/paper.dart';
 import '../../ui/swipe.dart';
@@ -183,19 +184,15 @@ class _PlayPageState extends State<PlayPage> {
     if (g.threat case final x? when _step == null) trails.add(Trail(x.line.move, inkTrail, weight: .8));
 
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        scrolledUnderElevation: 0,
-        toolbarHeight: 48,
-        titleSpacing: 0,
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(shown(g.opening ?? (g.ending?.name ?? (g.from == null ? 'New game' : 'Played on'))), style: context.type.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
-          Text(g.ending?.goal ?? 'Against ${levels[g.level].name}', style: context.type.bodySmall),
-        ]),
+      appBar: areaBar(
+        context, g.ending == null ? Area.play : Area.endings,
+        shown(g.opening ?? (g.ending?.name ?? (g.from == null ? 'New game' : 'Played on'))),
+        sub: g.ending?.goal ?? 'Against ${levels[g.level].name}',
         actions: [
           IconButton(tooltip: 'Take back your last move', icon: const Icon(Icons.undo), onPressed: g.canTakeBack && (g.yourTurn || g.over) ? g.takeBack : null),
+          if (g.ending == null && !g.over) IconButton(tooltip: 'Help on your turn', icon: const Icon(Icons.tune), onPressed: _choosePaths),
           if (!g.over) IconButton(tooltip: 'Resign', icon: const Icon(Icons.flag_outlined), onPressed: _resign),
-          const SizedBox(width: 6),
+          const SizedBox(width: 2),
         ],
       ),
       body: SafeArea(
@@ -206,13 +203,7 @@ class _PlayPageState extends State<PlayPage> {
               _said(g),
               const SizedBox(height: 8),
               if (g.yourTurn) ...[
-                if (guessing) ...[
-                  if (guess == null) Align(alignment: Alignment.centerLeft, child: Btn('Show me the paths', g.reveal, quiet: true)),
-                ] else if (!show)
-                  Align(alignment: Alignment.centerLeft, child: Btn(g.ending == null ? 'Show me the paths once' : 'Show the paths (won’t count)', () => setState(() {
-                    _peek = true;
-                    g.helped = true;
-                  }), quiet: true))
+                if (!show) const SizedBox()
                 else if (paths.isEmpty && !g.engineLost)
                   Text('Looking for good paths…', style: context.type.bodySmall)
                 else ...[
@@ -241,10 +232,16 @@ class _PlayPageState extends State<PlayPage> {
           foot: g.over
               ? null
               : Row(children: [
-                  Expanded(flex: 3, child: Btn('What do they want?', g.yourTurn && !g.threatAsked ? g.askThreat : null, quiet: true)),
-                  if (g.ending == null) ...[
+                  Expanded(flex: 3, child: Btn('Their plan', g.yourTurn && !g.threatAsked ? g.askThreat : null, quiet: true)),
+                  if (!show || !g.yourTurn) ...[
                     const SizedBox(width: 8),
-                    Expanded(flex: 2, child: Btn('Paths', _choosePaths, quiet: true)),
+                    Expanded(
+                      flex: g.ending == null ? 3 : 4,
+                      child: Btn(g.ending == null ? 'Show paths' : 'Help (won’t count)', !g.yourTurn || (guessing && guess != null) || show ? null : guessing ? g.reveal : () => setState(() {
+                        _peek = true;
+                        g.helped = true;
+                      }), quiet: true),
+                    ),
                   ],
                 ]),
         ),

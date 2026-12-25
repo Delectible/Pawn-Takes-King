@@ -1,4 +1,4 @@
-// Faster frames, a trial: the switch is at the bottom of Games, shown in
+// Faster frames, a trial: the switch is in Settings, shown in
 // Chrome on Android only, and off unless 'ptk.frames' is 'on'. Taken over from
 // Duel (its web/frames.js at eacea11, 1.15.1) with only the names changed:
 // take its later fixes the same way.

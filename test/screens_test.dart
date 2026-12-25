@@ -38,6 +38,8 @@ Future<void> tapSquare(WidgetTester t, String s, {bool white = true}) async {
 
 void main() {
   setUpAll(() async {
+    SharedPreferences.setMockInitialValues({});
+    Store.it = Store(await SharedPreferences.getInstance());
     for (final w in ['Regular', 'SemiBold', 'ExtraBold']) {
       await (FontLoader('Gabarito')..addFont(Future.value(ByteData.sublistView(File('assets/fonts/Gabarito-$w.ttf').readAsBytesSync())))).load();
     }
@@ -52,6 +54,7 @@ void main() {
       ..saveYou();
     app.engine = FakeEngine({});
     await t.runAsync(Book.load); // big files load off the test's clock
+    await t.runAsync(Pack.load);
     t.view
       ..physicalSize = size
       ..devicePixelRatio = 1;
@@ -134,6 +137,96 @@ void main() {
     expect(find.text('120 frames a second. 4 of 900 came late.'), findsOneWidget);
     await t.tap(find.text('Turn it off'));
     expect(set, false);
+  });
+
+  for (final e in sizes.entries) {
+    testWidgets('settings, openings and today’s training fit: ${e.key}', (t) async {
+      await open(t, e.value);
+      final s = Store.it, nav = t.state<NavigatorState>(find.byType(Navigator).first);
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Settings').hitTestable());
+      await t.pumpAndSettle();
+      Future<void> press(String x) async {
+        await t.scrollUntilVisible(find.text(x), 80, scrollable: find.byType(Scrollable).last);
+        await t.ensureVisible(find.text(x));
+        await t.pumpAndSettle();
+        await t.tap(find.text(x));
+        await t.pumpAndSettle();
+      }
+
+      expect(find.text('Connect Chess.com').hitTestable(), findsOneWidget);
+      await press('Off');
+      await press('Sea');
+      await press('Dark');
+      expect(s.feel.value, const Feel(sounds: false, board: 2, mode: 'dark'));
+      expect(Look.of(t.element(find.text('Dark'))).dark, Look.boards[2].$5);
+      expect(Store(await SharedPreferences.getInstance()).feel.value, s.feel.value, reason: 'kept');
+      await press('Delete everything here');
+      await t.tap(find.text('Keep it'));
+      await t.pumpAndSettle();
+      nav.pop();
+      await t.pumpAndSettle();
+      nav.push(app.page<void>(const OpeningsPage())).ignore();
+      await t.pumpAndSettle();
+      await t.drag(find.byType(Scrollable).last, const Offset(0, -4000));
+      await t.pumpAndSettle();
+      nav.pop();
+      await t.pumpAndSettle();
+      await t.tap(find.text('Train').last);
+      await t.pumpAndSettle();
+      await t.drag(find.byType(ListView).hitTestable(), const Offset(0, -3000));
+      await t.pumpAndSettle();
+      await t.drag(find.byType(ListView).hitTestable(), const Offset(0, 3000));
+      await t.pumpAndSettle();
+      expect(find.text('About ten minutes: 2 opening lines and 8 puzzles.'), findsOneWidget);
+      await t.tap(find.widgetWithText(Btn, 'Start'));
+      await t.pumpAndSettle();
+      expect(find.text('1 of 10'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 5));
+    });
+  }
+
+  testWidgets('the board by keyboard: arrows, and moves typed', (t) async {
+    await open(t, sizes['desktop']!);
+    var at = Pos.start();
+    await t.pumpWidget(MaterialApp(
+      theme: Look.day.theme(Brightness.light),
+      home: StatefulBuilder(builder: (c, set) => Board(pos: at, onMove: (m) => set(() => at = at.play(m)))),
+    ));
+    await t.pump();
+    Future<void> keys(List<LogicalKeyboardKey> k) async {
+      for (final x in k) {
+        await t.sendKeyEvent(x);
+        await t.pump();
+      }
+    }
+
+    // The first arrow shows the square, e2.
+    await keys([LogicalKeyboardKey.arrowUp, LogicalKeyboardKey.enter, LogicalKeyboardKey.arrowUp, LogicalKeyboardKey.arrowUp, LogicalKeyboardKey.enter]);
+    expect(at.at('e4'), ('p', true));
+    Future<void> type(String m) async {
+      for (final c in m.split('')) {
+        final low = c.toLowerCase();
+        await t.sendKeyEvent(LogicalKeyboardKey(low.codeUnitAt(0)), character: c);
+      }
+      await t.pump();
+    }
+
+    for (final m in ['e5', 'Nf3', 'Nc6', 'Bc4', 'Nf6', 'O-O', 'Nxe4']) {
+      await type(m);
+    }
+    expect(at.at('g1'), ('k', true));
+    expect(at.at('e4'), ('n', false));
+    final sem = t.ensureSemantics();
+    await t.pumpAndSettle();
+    t.semantics.tap(find.semantics.byLabel('d2, white pawn'));
+    await t.pump(const Duration(milliseconds: 600));
+    t.semantics.tap(find.semantics.byLabel('d4, can go here'));
+    await t.pumpAndSettle();
+    expect(at.at('d4'), ('p', true));
+    sem.dispose();
+    await t.pumpWidget(const SizedBox());
   });
 
   testWidgets('no screen draws while nothing happens', (t) async {
@@ -296,7 +389,7 @@ void main() {
       LookThrough.it = LookThrough(() => app.engine, Store.it);
       addTearDown(() => LookThrough.it = null);
       await t.pumpAndSettle();
-      await t.tap(find.widgetWithText(Btn, 'Bring my games').hitTestable().first);
+      await t.tap(find.widgetWithText(Btn, 'Connect Chess.com').hitTestable().first);
       await t.pumpAndSettle();
       Future<void> press(String s) async {
         // A list only makes what's near the screen.
@@ -341,7 +434,7 @@ void main() {
       }
       expect(Store.it.current!['f'], contains('4P3'));
       expect(Store.it.current!['m'], isNotEmpty);
-      expect(find.widgetWithText(Btn, 'Show me the paths'), findsOneWidget);
+      expect(find.widgetWithText(Btn, 'Show paths'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
       await t.pump(const Duration(seconds: 5));
     });
@@ -414,7 +507,8 @@ void main() {
       for (var i = 0; i < 6; i++) {
         await t.pump(const Duration(milliseconds: 300));
       }
-      expect(find.widgetWithText(Btn, 'Paths'), findsNothing);
+      expect(find.byTooltip('Help on your turn'), findsNothing);
+      expect(find.widgetWithText(Btn, 'Help (won’t count)'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
       await t.pump(const Duration(seconds: 5));
     });
@@ -435,7 +529,7 @@ void main() {
       for (var i = 0; i < 6; i++) {
         await t.pump(const Duration(milliseconds: 300));
       }
-      await t.tap(find.widgetWithText(Btn, 'Paths'));
+      await t.tap(find.byTooltip('Help on your turn'));
       await t.pump(const Duration(milliseconds: 500));
       await t.ensureVisible(find.text('On my own'));
       await t.pump(const Duration(milliseconds: 300));

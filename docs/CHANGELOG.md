@@ -3,6 +3,29 @@
 Every request, numbered. `[ ]` planned, `[~]` in progress, `[x]` done
 (→ version, date), `[-]` dropped.
 
+## 0.6.0 (requested 2026-12-25: "add the 120 frames a second trial from Duel"; "I want it to be very secure… simplify the buttons, text, and interactives… fewer taps away, and change the visual style for different things"; "add a basic settings screen")
+
+- [x] **8.1 Faster frames, a trial from Duel:** off until you turn it on in
+  Settings, for a page shown inside another. → 0.6.0 · 2026-12-25
+- [x] **8.2 Settings**, one tap from Play, Train and Games: Chess.com, sounds,
+  the board's colours, light or dark, what's kept about you, a file to keep.
+  → 0.6.0 · 2026-12-25
+- [x] **8.3 Safer:** the page may run only its own code and talk only to
+  Chess.com and Google's file server; Disconnect forgets everything from
+  Chess.com; Delete everything; the browser is asked to keep your games.
+  → 0.6.0 · 2026-12-25
+- [x] **8.4 Every kind of thing has its colour and piece**, on its card and
+  along the top of its screens. → 0.6.0 · 2026-12-25
+- [x] **8.5 Fewer taps, plainer buttons:** Today's training in one tap (your
+  mistakes, opening lines, then puzzles), each kind started from its card, "Show
+  paths" shows them, choices carry a tick and buttons don't.
+  → 0.6.0 · 2026-12-25
+- [x] **8.6 Sounds** for a move, a capture, check and the end.
+  → 0.6.0 · 2026-12-25
+- [x] **8.7 Three boards:** Coral, Sand, Sea. → 0.6.0 · 2026-12-25
+- [x] **8.8 Play by keyboard** (arrows and Enter, or type Nf3) **and by screen
+  reader.** → 0.6.0 · 2026-12-25
+
 ## 0.5.1 (requested 2026-12-25: "getting some light stuttering, the red swipe animation kinda cuts midway… I also mean low framerate stuttering, like constantly", live 2026-12-25)
 
 - [x] **7.1 The red swipe doesn't skip.** Red covers the page, the pages swap

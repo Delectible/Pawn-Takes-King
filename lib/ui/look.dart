@@ -36,6 +36,24 @@ class Look extends ThemeExtension<Look> {
     good: Color(0xFF63D394), bad: Color(0xFFFF8573), nav: Color(0xFF0F0D1E), shadow: Color(0xFF07060F),
   );
 
+  /// The boards to choose from: name, then light and dark squares by day and
+  /// by night. The paths stay easy to see on each (test/core_test.dart).
+  static const boards = [
+    ('Coral', Color(0xFFFFEFD8), Color(0xFFF0977A), Color(0xFFE2C4A6), Color(0xFFA9523F)),
+    ('Sand', Color(0xFFF7E9CC), Color(0xFFD2AC78), Color(0xFFDCC7A0), Color(0xFF8E6B3E)),
+    ('Sea', Color(0xFFEBF2EF), Color(0xFF8FB9BC), Color(0xFFC9D8D6), Color(0xFF4B7780)),
+  ];
+
+  /// The same look with another board.
+  Look on(int board) {
+    final (_, a, b, c, d) = boards[board];
+    final by = this == night;
+    return Look(
+      ground: ground, card: card, ink: ink, soft: soft, line: line, light: by ? c : a, dark: by ? d : b,
+      words: words, good: good, bad: bad, nav: nav, shadow: shadow,
+    );
+  }
+
   static Look of(BuildContext c) => Theme.of(c).extension<Look>()!;
   Color verdict(Verdict v) => v.isBad ? bad : v == Verdict.slip ? soft : good;
 
@@ -162,7 +180,11 @@ class Picks<T> extends StatelessWidget {
           color: chosen(e.key) ? l.ink : l.card,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           onTap: () => onPick(e.key),
-          child: Text(e.value, style: context.type.titleMedium!.copyWith(fontSize: 16, color: chosen(e.key) ? l.ground : l.ink)),
+          // A choice carries its tick: a button never does.
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (chosen(e.key)) Padding(padding: const EdgeInsets.only(right: 6), child: Icon(Icons.check, size: 18, color: l.ground)),
+            Flexible(child: Text(e.value, style: context.type.titleMedium!.copyWith(fontSize: 16, color: chosen(e.key) ? l.ground : l.ink))),
+          ]),
         ),
     ]);
   }

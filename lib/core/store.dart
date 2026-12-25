@@ -181,6 +181,26 @@ enum Help { guess, paths, trap, off }
 /// Days until something solved comes back; a miss starts over.
 const gaps = [0, 1, 3, 7, 16, 35, 90];
 
+/// Sounds, board and light or dark.
+@immutable
+class Feel {
+  const Feel({this.sounds = true, this.board = 0, this.mode = ''});
+  Feel.of(Json j) : sounds = j['s'] as bool? ?? true, board = (j['b'] as int? ?? 0).clamp(0, 2), mode = j['m'] as String? ?? '';
+  final bool sounds;
+
+  /// Which of `Look.boards`.
+  final int board;
+
+  /// 'light', 'dark', or empty: as the device.
+  final String mode;
+  Json get json => {'s': sounds, 'b': board, 'm': mode};
+  Feel change({bool? sounds, int? board, String? mode}) => Feel(sounds: sounds ?? this.sounds, board: board ?? this.board, mode: mode ?? this.mode);
+  @override
+  bool operator ==(Object other) => other is Feel && other.sounds == sounds && other.board == board && other.mode == mode;
+  @override
+  int get hashCode => Object.hash(sounds, board, mode);
+}
+
 /// Everything remembered, on this device only.
 class Store extends ChangeNotifier {
   Store(this._p, {DateTime Function()? now}) : now = now ?? DateTime.now {
@@ -223,6 +243,16 @@ class Store extends ChangeNotifier {
   int stage = -1, stageSince = 0;
   Json? current;
 
+  /// How the app looks and sounds. Its own notifier: the whole app is built
+  /// again when it changes, so not on every saved move.
+  final feel = ValueNotifier(const Feel());
+
+  /// Tried and missed by phase ('o', 'm', 'e'), since 0.6.0.
+  Map<String, List<int>> phases = {};
+
+  /// The days you trained, as day numbers, last two weeks.
+  List<int> days = [];
+
   void _load() {
     // One damaged entry must not take the rest with it.
     T read<T>(String k, T or, T Function(dynamic) f) {
@@ -261,6 +291,9 @@ class Store extends ChangeNotifier {
       plan = Map<String, int>.from(y['plan'] as Json? ?? const <String, dynamic>{});
       stage = (y['stage'] as int? ?? -1).clamp(-1, stages.length - 1);
       stageSince = y['since'] as int? ?? 0;
+      feel.value = Feel.of(y['feel'] as Json? ?? const {});
+      phases = {for (final e in (y['phases'] as Json? ?? const <String, dynamic>{}).entries) e.key: List<int>.from(e.value as List<dynamic>)};
+      days = List<int>.from(y['days'] as List<dynamic>? ?? const <int>[]);
     });
     if (_p.getString('you') == null) {
       if (games.isNotEmpty || current != null) help = Help.paths;
@@ -273,7 +306,68 @@ class Store extends ChangeNotifier {
       e.key: [for (final p in e.value as List<dynamic>) ((p as List<dynamic>)[0] as int, p[1] as int)],
   };
 
-  void _put(String k, Object? v) => _p.setString(k, jsonEncode(v));
+  void _put(String k, Object? v) {
+    if (!_erased) _p.setString(k, jsonEncode(v));
+  }
+
+  bool _erased = false;
+
+  /// Everything goes, for good. The app has to start again after it.
+  Future<void> eraseAll() async {
+    _erased = true;
+    await _p.clear();
+  }
+
+  final _forgotten = <GameRecord>{};
+
+  /// Forgets your Chess.com name, ratings, games and the puzzles made from
+  /// them. What you did here stays.
+  void forgetSite() {
+    _forgotten.addAll(brought.where((g) => g.from == 'Chess.com'));
+    final gone = {for (final g in _forgotten) g.id};
+    brought = [for (final g in brought) if (!gone.contains(g.id)) g];
+    mine = [for (final p in mine) if (!gone.any((id) => p.id.startsWith('$id-'))) p];
+    elo.removeWhere((k, _) => k.startsWith('Chess.com/'));
+    name = '';
+    site = {};
+    pace = '';
+    stage = -1;
+    stageSince = 0;
+    _restage();
+    _saveBrought();
+    _put('mine', [for (final p in mine) p.json]);
+    // A copy of an entry that couldn't be read could hold them too.
+    for (final k in const ['brought', 'you', 'mine']) {
+      _p.remove('$k.bad');
+    }
+    saveYou();
+  }
+
+  void setFeel(Feel f) {
+    feel.value = f;
+    saveYou();
+  }
+
+  int get _today => _dayOf(now());
+  static int _dayOf(DateTime d) => DateTime.utc(d.year, d.month, d.day).millisecondsSinceEpoch ~/ _day;
+  bool get trainedToday => days.contains(_today);
+
+  /// How many of the last seven days you trained.
+  int get daysThisWeek => days.where((d) => d > _today - 7).length;
+  void _trained() {
+    if (!days.contains(_today)) days = [for (final d in days) if (d > _today - 14) d, _today];
+  }
+
+  /// The phase you miss most, once there's enough to say so.
+  Phase? get weakest {
+    Phase? out;
+    var worst = .25;
+    for (final p in Phase.values) {
+      final [tries, misses] = phases[p.name[0]] ?? const [0, 0];
+      if (tries >= 8 && misses / tries > worst) (out, worst) = (p, misses / tries);
+    }
+    return out;
+  }
 
   void saveYou() {
     _put('you', _you);
@@ -291,6 +385,9 @@ class Store extends ChangeNotifier {
     if (plan.isNotEmpty) 'plan': plan,
     if (stage >= 0) 'stage': stage,
     if (stageSince > 0) 'since': stageSince,
+    if (feel.value != const Feel()) 'feel': feel.value.json,
+    if (phases.isNotEmpty) 'phases': phases,
+    if (days.isNotEmpty) 'days': days,
   };
 
   /// Everything in one file, to keep or take to another device.
@@ -529,6 +626,7 @@ class Store extends ChangeNotifier {
   /// The engine went over a game that was brought in. Ten of its puzzles come
   /// up a day, so a hundred games don't land on you at once.
   void lookedAt(GameRecord g, List<MoveNote> notes, List<MyPuzzle> puzzles, [List<String>? marks]) {
+    if (_forgotten.contains(g)) return; // While the engine was at it.
     g
       ..notes = notes
       ..marks = marks
@@ -572,24 +670,32 @@ class Store extends ChangeNotifier {
     // Missed ones come back tomorrow, not in the same sitting.
     p.due = now().add(Duration(days: max(1, gaps[p.box])));
     _put('mine', [for (final p in mine) p.json]);
-    _count(right);
+    _count(right, p.phase);
   }
 
-  void answeredPack(String id, int theirs, bool right) {
+  void answeredPack(String id, int theirs, bool right, [Phase? phase]) {
     final expected = 1 / (1 + pow(10, (theirs - rating) / 400));
     final k = tried < 30 ? 48 : 20;
     rating = (rating + k * ((right ? 1 : 0) - expected)).round().clamp(400, 2600);
     seen = [id, ...seen].take(1500).toList();
-    _count(right);
+    _count(right, phase);
   }
 
-  void _count(bool right) {
+  void _count(bool right, [Phase? phase]) {
+    if (phase != null) {
+      final [tries, misses] = phases[phase.name[0]] ?? const [0, 0];
+      // The last fifty or so count: you get better.
+      final k = tries >= 50 ? .5 : 1;
+      phases[phase.name[0]] = [(tries * k).round() + 1, (misses * k).round() + (right ? 0 : 1)];
+    }
+    _trained();
     tried++;
     if (right) solved++;
     saveYou();
   }
 
   void drilled(String key, bool right) {
+    _trained();
     final b = right ? min((drillBox[key] ?? 0) + 1, gaps.length - 1) : 0;
     drillBox[key] = b;
     drillDue[key] = now().add(Duration(days: max(1, gaps[b]))).millisecondsSinceEpoch;

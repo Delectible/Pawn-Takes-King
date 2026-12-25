@@ -56,7 +56,8 @@ let failed = 0;
       await p.mouse.click(...at);
       await p.waitForTimeout(wait);
     };
-    const back = () => press('Back', 700);
+    // The mouse goes off the arrow: its label also says "Back".
+    const back = async () => { await press('Back', 300); await p.mouse.move(w * .7, h * .7); await p.waitForTimeout(600); };
     try {
       const asked = [];
       await p.route('https://api.chess.com/**', r => {
@@ -69,12 +70,12 @@ let failed = 0;
       await p.goto(url);
       await shot('0-first');
       await ready();
-      await until(() => find('Bring my games'), 'three ways in');
+      await until(() => find('Connect Chess.com'), 'the way to Chess.com');
       await p.waitForTimeout(500);
       await shot('1-home');
       await press('Play', 0, true); // the big one, not the tab
-      await until(() => saved('current').then(c => c || find('What do they want?')), 'game started');
-      await until(() => find('What do they want?'), 'the game page');
+      await until(() => saved('current').then(c => c || find('Their plan')), 'game started');
+      await until(() => find('Their plan'), 'the game page');
       await p.waitForTimeout(2300);
       await shot('2-guess');
       // The board is the biggest square there is: ask its squares by name.
@@ -89,7 +90,7 @@ let failed = 0;
       await p.mouse.click(...sq('e4'));
       await until(async () => await moves() === 2, 'the computer replied');
       await p.waitForTimeout(1800);
-      await press('What do they want?', 1500);
+      await press('Their plan', 1500);
       await shot('3-threat');
       await drag('f1', 'a6'); // gives the bishop away
       await until(() => find('Keep Ba6'), 'a poor guess waits');
@@ -102,7 +103,7 @@ let failed = 0;
       const c = await saved('current');
       if (!c.n.some(n => n.p === 2 && n.r?.length)) throw Error(`${name}: the answer to Ba6 wasn't kept`);
       if (await find('Show me why')) { await press('Show me why', 2600); await shot('5-why'); await back(); }
-      await press('Paths'); await shot('6-help');
+      await press('Help on your turn'); await shot('6-help');
       await press('One of these is a trap', 3500); await shot('7-trap');
       await press('Resign'); await press('Resign', 1300);
       await shot('8-end');
@@ -123,6 +124,7 @@ let failed = 0;
       await shot('a-home');
       await press('Change'); await shot('b-choose'); await p.mouse.move(w * .7, h * .7); await p.mouse.wheel(0, 500); await p.waitForTimeout(400); await shot('c-choose-2'); await back();
       await press('Games'); await shot('d-games');
+      await press('Settings'); await shot('x-settings'); await p.mouse.move(w * .7, h * .7); await p.mouse.wheel(0, h * .8); await p.waitForTimeout(400); await shot('x-settings-2'); await back();
       await press('Lost against Casual'); await shot('e-review'); await back();
       await press('Train'); await shot('f-train');
       await press('Solve 1'); await shot('g-mine');
@@ -130,10 +132,10 @@ let failed = 0;
       await mate('h5', 'f7'); await p.waitForTimeout(1500); await shot('g-solved');
       await press('Finish'); await shot('g-finish'); await back();
       await p.mouse.move(w * .7, h * .6); await p.mouse.wheel(0, 500); await p.waitForTimeout(400); await shot('h-train-2');
-      await press('Italian Game'); await shot('i-opening'); await back();
+      await p.mouse.wheel(0, -999); await p.waitForTimeout(300); await press('Openings'); await shot('i-openings'); await press('Italian Game', 900, true); await shot('i-opening'); await back(); await back();
       // Games from elsewhere: the engine goes over them while you look around.
       await press('Games');
-      await press('Bring my games'); await shot('l-bring');
+      await press('Connect Chess.com'); await shot('l-bring');
       const field = await p.evaluate(() => { const r = document.querySelector('input').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
       await p.mouse.click(...field); await p.waitForTimeout(400); await p.keyboard.type('tester'); await p.waitForTimeout(300);
       await press('Get my games', 1500); await shot('m-brought');
@@ -181,7 +183,7 @@ let failed = 0;
         }, [help, m]);
         await p.reload(); await ready();
         await press('Carry on', 3200);
-        if (help === 'off') { await press('What do they want?', 1500); if (!await find('They want Qxf2#. Checkmate.')) throw Error(`${name}: the mate wasn't named`); }
+        if (help === 'off') { await press('Their plan', 1500); if (!await find('They want Qxf2#. Checkmate.')) throw Error(`${name}: the mate wasn't named`); }
         else if (!await find('One of these is a trap. Which?')) console.log(name, 'no trap found in time');
         await shot(n);
       }

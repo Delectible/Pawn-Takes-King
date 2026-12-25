@@ -5,7 +5,6 @@ const types = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript'
 http.createServer((q, r) => {
   let f = path.join(root, path.normalize(decodeURIComponent(q.url.split('?')[0])));
   if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(root, 'index.html');
-  r.writeHead(200, { 'Content-Type': types[f.split('.').pop()] || 'text/plain', 'Cache-Control': 'no-cache', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'credentialless', 'Content-Security-Policy': "frame-ancestors 'self' https://dingodigital.app", ...(f.endsWith('.html') && { 'Cross-Origin-Resource-Policy': 'same-site' }) });
-  // (The page says who may show it: tool/deploy.js.)
+  r.writeHead(200, { 'Content-Type': types[f.split('.').pop()] || 'text/plain', 'Cache-Control': 'no-cache', ...require('./headers').headers(fs.readFileSync(path.join(root, 'index.html'), 'utf8')), ...(f.endsWith('.html') && { 'Cross-Origin-Resource-Policy': 'same-site' }) });
   fs.createReadStream(f).pipe(r);
 }).listen(port, () => console.log('http://localhost:' + port));

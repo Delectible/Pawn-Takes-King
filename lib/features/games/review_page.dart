@@ -10,6 +10,7 @@ import '../../core/store.dart';
 import '../../main.dart';
 import '../../ui/board.dart';
 import '../../ui/chance_bar.dart';
+import '../../ui/areas.dart';
 import '../../ui/look.dart';
 import '../../ui/paper.dart';
 import '../../ui/swipe.dart';
@@ -18,8 +19,7 @@ import '../play/play_page.dart';
 import '../play/setup_page.dart';
 import '../play/why_page.dart';
 import 'bring_page.dart';
-import 'faster_frames.dart';
-import 'keep_games.dart';
+import 'chess_com.dart';
 import 'look_through.dart';
 
 
@@ -44,14 +44,12 @@ class _GamesPageState extends State<GamesPage> {
       final t = context.type, l = context.look, s = Store.it;
       final games = [...s.games, ...s.brought]..sort((a, b) => b.at.compareTo(a.at));
       return PageColumn(children: [
-        Text('Your games', style: t.headlineLarge),
+        const TabTitle('Your games'),
         const SizedBox(height: 12),
-        if (games.isEmpty) ...[
-          Text('Finished games land here, with every mistake marked. Bring in the ones you’ve played elsewhere too.', style: t.bodyLarge),
-          const SizedBox(height: 12),
-        ],
-        Align(alignment: Alignment.centerLeft, child: Btn(s.brought.isEmpty ? 'Bring my games' : 'Bring in more', () => Navigator.push(context, page<void>(const BringPage())), quiet: s.brought.isNotEmpty)),
-        const SizedBox(height: 16),
+        const ChessComCard(),
+        if (s.name.isEmpty) Align(alignment: Alignment.centerLeft, child: Btn('From a file instead', () => Navigator.push(context, page<void>(const BringPage(file: true))), quiet: true)),
+        const SizedBox(height: 14),
+        if (games.isEmpty) Text('Finished games land here, with every mistake marked.', style: t.bodyLarge),
         const LookStatus(space: 16),
         for (final g in games.take(_show))
           Padding(
@@ -74,9 +72,6 @@ class _GamesPageState extends State<GamesPage> {
             ),
           ),
         if (games.length > _show) Align(alignment: Alignment.centerLeft, child: Btn('Show more', () => setState(() => _show += 30), quiet: true)),
-        const SizedBox(height: 26),
-        const KeepGames(),
-        const FasterFrames(),
       ]);
     },
   );
@@ -236,10 +231,7 @@ class _ReviewPageState extends State<ReviewPage> {
         focusNode: _keys,
         autofocus: true,
         child: Scaffold(
-          appBar: AppBar(
-            backgroundColor: Colors.transparent, scrolledUnderElevation: 0, toolbarHeight: 48, titleSpacing: 0,
-            title: Text(shown(g.opening ?? 'Your game'), style: t.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
-          ),
+          appBar: areaBar(context, Area.games, shown(g.opening ?? 'Your game'), sub: '${resultWords(g)} against ${rivalWords(g)}'),
           body: SafeArea(
             child: BoardSplit(
               bar: ChanceBar(chance: _chance, white: g.white),

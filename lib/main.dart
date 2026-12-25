@@ -1,11 +1,14 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/book.dart';
+import 'core/device.dart' if (dart.library.js_interop) 'core/device_web.dart';
 import 'core/engine.dart';
 import 'core/puzzles.dart';
+import 'core/sound.dart' if (dart.library.js_interop) 'core/sound_web.dart';
 import 'core/store.dart';
 import 'features/games/look_through.dart';
 import 'features/games/review_page.dart';
@@ -24,6 +27,10 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   Store.it = Store(await SharedPreferences.getInstance());
   LookThrough.it = LookThrough(() => engine, Store.it);
+  LicenseRegistry.addLicense(() => Stream.value(const LicenseEntryWithLineBreaks(
+    ['Stockfish 19 (stockfish.js 19.0.2)'],
+    'GPL-3.0. The licence: /engine/COPYING.txt on this site. The source: https://github.com/nmrugg/stockfish.js',
+  )));
   runApp(const App());
 }
 
@@ -34,12 +41,22 @@ Route<T> page<T>(Widget child) => SwipeRoute<T>(child);
 class App extends StatelessWidget {
   const App({super.key});
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Pawn Takes King',
-    debugShowCheckedModeBanner: false,
-    theme: Look.day.theme(Brightness.light),
-    darkTheme: Look.night.theme(Brightness.dark),
-    home: const Home(),
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: Store.it.feel,
+    builder: (context, feel, home) {
+      if (feel.mode.isNotEmpty) pageColour(feel.mode == 'dark' ? 0x1C1833 : 0xE3321F);
+      return MaterialApp(
+        title: 'Pawn Takes King',
+        debugShowCheckedModeBanner: false,
+        theme: Look.day.on(feel.board).theme(Brightness.light),
+        darkTheme: Look.night.on(feel.board).theme(Brightness.dark),
+        themeMode: switch (feel.mode) { 'light' => ThemeMode.light, 'dark' => ThemeMode.dark, _ => ThemeMode.system },
+        // The first tap anywhere lets the browser play sounds.
+        builder: (context, child) => Listener(onPointerUp: feel.sounds ? (_) => wakeSound() : null, child: child),
+        home: home,
+      );
+    },
+    child: const Home(),
   );
 }
 

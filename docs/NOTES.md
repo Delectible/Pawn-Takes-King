@@ -39,6 +39,24 @@ for crowns, wins and promotion. Night has its own colours, not day's darkened.
 - Start-up, 2026-12-24, a slowed browser here, five runs each: the app's first
   frame after 1.42 s (0.1.1: 1.51 s), the first picture after 0.1 s.
 
+## Which screen is which
+
+`lib/ui/areas.dart`: each kind of thing (`Area`) has one colour and one piece,
+on its card (`AreaCard`) and along the top of its screens (`areaBar`). Rules:
+colour says the kind; a button never carries a tick, a choice does; an arrow at
+the right means more behind it. The first picture (index.html) follows the
+device's light or dark, not the choice in Settings: it's there before the app.
+
+The board takes keys (arrows, Enter, Escape, a typed move) and names its squares
+to screen readers (`_Spoken` in `board.dart`). Sounds are made in the browser
+(`sound_web.dart`), no files; a browser allows them after the first tap.
+
+## Faster frames (a trial, from Duel)
+
+`web/frames.js`, off by default, in Settings (`FasterFrames`). Some browsers draw
+a page inside another page at 60 frames a second on a 120 screen. Only a real
+phone can tell if it helps. Checks: `tool/frames/{sim,nested,check}.js`.
+
 ## Smoothness
 Measure with `tool/smooth_check.js` before and after changing how things are
 drawn or when work runs. Read the counts first (draws a frame, frames at rest,
@@ -201,6 +219,17 @@ kept without one.
 adds, never replaces; the same file twice changes nothing; a file that isn't
 ours, or holds a move that can't be played, changes nothing.
 
+## What's kept about someone, and who sees it
+
+No account and no server of ours. Everything is in the browser's localStorage,
+not locked: whoever uses that browser can open it, and so can whoever has a
+saved file. Leaves the device: the username, to api.chess.com, without cookies
+or referrer. Google's CDN sends the drawing engine and a fallback font, so it
+sees the visitor's address; Cloudflare hosts. `tool/headers.js` holds the rules
+the browser enforces (Content-Security-Policy: a new outside host must be added
+there or it's blocked). `forgetSite` and `eraseAll` in `store.dart`; a search
+still running can't put back what was forgotten. Rivals' names aren't kept.
+
 ## Hosting
 **Live now** at https://chess.dingodigital.app, Luca's domain for new projects
 (one subdomain each), and still at the first address,
@@ -211,10 +240,12 @@ connections in its first hour (seen from cloud sessions only). It's a Cloudflare
 Tonight's, since 2026-12-22. Update it from any session with
 `node tool/deploy.js` after a wasm build. The build's files are packed inside
 the Worker, because a session can't upload them separately (the proxy replaces
-the one-time upload token: 401, or 8000013 on Pages). 2.9 of 3 MB is used, with
-the icons cut to 256 colours to fit: a
-bigger build needs CI or files kept elsewhere. The Worker's custom domain
-makes its own DNS record. Headers are set in `tool/deploy.js`, not `_headers`.
+the one-time upload token: 401, or 8000013 on Pages). A Worker holds 3 MB, so
+since 0.6.0 the chess engine has its own, `pawn-takes-king-engine`, which has no
+address: the site's Worker asks it. 1.9 and 1.1 MB used. The Worker's custom
+domain makes its own DNS record. Headers are in `tool/headers.js`, not
+`_headers`. Try both Workers here: `wrangler dev -c` with the two files in
+`build/worker/`.
 
 The first plan, below, has not been used. Its Pages project still lists the
 same address as pending: remove that, or move the address, before using it.

@@ -44,7 +44,7 @@ class _KeepGamesState extends State<KeepGames> {
     Text('Keep your games', style: context.type.titleLarge),
     const SizedBox(height: 4),
     Text(
-      'Games, puzzles and openings live in this browser only. Save them to a file, and load it here or on another device. Loading adds to what you have.',
+      'Save everything to a file, and load it here or on another device. Loading adds to what you have. The file isn’t locked: anyone who has it can read it.',
       style: context.type.bodyMedium,
     ),
     const SizedBox(height: 12),
