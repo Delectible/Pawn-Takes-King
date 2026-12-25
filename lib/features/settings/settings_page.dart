@@ -12,7 +12,7 @@ import '../games/keep_games.dart';
 import 'home_screen_card.dart';
 import 'saved_online.dart';
 
-const version = '0.10.0';
+const version = '0.10.1';
 
 /// Your Chess.com name, the feel of the board, and what's kept about you.
 class SettingsPage extends StatelessWidget {

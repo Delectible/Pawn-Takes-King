@@ -300,6 +300,8 @@ its version (a hash of all files and headers) and list, run by `serve.js` and
   if the site didn't change while it was being stored.
 - The app's code and Google's drawing engine differ by browser: what the page
   really used is what's kept. Until then it isn't called ready.
+- Every stored file is checked against its SHA-256 (`SUMS`), because right after
+  an update the site can mix two versions.
 - `/api` and Chess.com are never kept. Saving online catches up when the
   connection returns.
 - To take it away for everyone: ship an `sw.js` that deletes the `ptk-` caches
@@ -331,11 +333,12 @@ domain makes its own DNS record. Headers are in `tool/headers.js`, not
 `_headers`. Try both Workers here: `wrangler dev -c` with the two files in
 `build/worker/`.
 
-**Automatic updates** (asked for on the planner; not running yet): the `web` job
-in `.github/workflows/build.yml` runs `tool/deploy.js` when `main` changes. It
-needs the repo secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, and a
-`main` branch. The token must be allowed to edit Workers, and Workers routes and
-DNS of dingodigital.app; Duel's was made for Pages, so it may not be enough. The
+**Automatic updates** (since 2026-12-25): a push to `main` that changes more than
+docs runs `.github/workflows/build.yml`: tests, build, `tool/deploy.js`. About
+four minutes. The repo has the secrets `CLOUDFLARE_API_TOKEN` and
+`CLOUDFLARE_ACCOUNT_ID`. Tests run there before any build: nothing in them may
+need `build/web`. For about a minute afterwards the site answers with files of
+both versions (seen 2026-12-25), so check it live after two minutes. The
 old Pages project `pawn-takes-king` is unused.
 
 A copy to try before the site is up: https://claude.ai/artifact/PB7AEv5WgyadMtrXVtkcvx

@@ -6,7 +6,9 @@
 // The same: everything comes from here. Newer: everything comes from the
 // site, and the new version is stored behind it. No answer: from here.
 const VERSION = '@VERSION@', ENGINE = '@ENGINE@';
-const FILES = ['@FILES@'], BUILDS = ['main.dart.wasm', 'main.dart.mjs', 'main.dart.js'];
+// Each file with its SHA-256: for a minute after an update the site can answer
+// with files of two versions, and a mix must never be kept.
+const SUMS = {'@SUMS@': ''}, FILES = Object.keys(SUMS).filter(f => !f.startsWith('main.dart.')), BUILDS = ['main.dart.wasm', 'main.dart.mjs', 'main.dart.js'];
 const CACHE = 'ptk-' + VERSION, NET = 'ptk-net', DRAWING = 'https://www.gstatic.com/flutter-canvaskit/';
 const google = u => u.startsWith(DRAWING) || u.startsWith('https://fonts.gstatic.com/');
 const here = f => new URL(f, registration.scope).href;
@@ -22,6 +24,11 @@ async function newest(ms) {
 async function get(c, u) {
   const r = await fetch(u, google(u) ? { mode: 'cors', credentials: 'omit' } : { cache: 'no-cache' });
   if (!r.ok) throw Error(r.status + ' ' + u);
+  const sum = SUMS[u.slice(here('').length)];
+  if (u.startsWith(here('')) && sum) {
+    const h = new Uint8Array(await crypto.subtle.digest('SHA-256', await r.clone().arrayBuffer()));
+    if (btoa(String.fromCharCode(...h)) !== sum) throw Error('not of this version: ' + u);
+  }
   await c.put(u, r);
 }
 

@@ -10,8 +10,8 @@ exports.write = () => {
   h.update(JSON.stringify(require('./headers').headers(read('index.html').toString())));
   for (const f of files) h.update(f + '\0').update(read(f));
   const v = h.digest('hex').slice(0, 16), engine = /"engineRevision":"(\w+)"/.exec(read('flutter_bootstrap.js'))[1];
-  const keep = files.filter(f => !/^main\.dart\./.test(f)).map(f => f === 'index.html' ? '' : f);
-  fs.writeFileSync(p.join(site, 'sw.js'), source.replace("'@VERSION@'", `'${v}'`).replace("'@ENGINE@'", `'${engine}'`).replace("['@FILES@']", JSON.stringify(keep)));
+  const sums = Object.fromEntries(files.map(f => [f === 'index.html' ? '' : f, c.createHash('sha256').update(read(f)).digest('base64')]));
+  fs.writeFileSync(p.join(site, 'sw.js'), source.replace("'@VERSION@'", `'${v}'`).replace("'@ENGINE@'", `'${engine}'`).replace("{'@SUMS@': ''}", () => JSON.stringify(sums)));
   fs.writeFileSync(p.join(site, 'build.json'), JSON.stringify({ v }));
   return v;
 };

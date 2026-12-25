@@ -19,8 +19,8 @@ This page wins where they differ.
 - Planner: https://claude.ai/artifact/NSuEb1tkMTM1cKWrjrwNmM. Do a round at the start (its README).
 - Tests on: not said yet (a question on the planner). Assume a phone browser first.
 - **"push"** (proposed, for Luca to confirm) = checks below, version and
-  changelog, fast-forward `main` to the work branch, push. The site itself is
-  updated with `node tool/deploy.js` after a wasm build (NOTES, Hosting).
+  changelog, fast-forward `main` to the work branch, push. `main` puts the
+  site live by itself, in about four minutes (NOTES, Hosting).
 - **"publish"**: nothing yet. No store, and the site asks search engines
   to stay away.
 - Checks: `flutter analyze`, `flutter test` (needs Node for the real-engine

@@ -90,6 +90,25 @@ const down = () => new Promise(r => { server.once('exit', r); server.kill(); });
   await p.reload();
   say(await on() && (await v()).version === 'next', 'the new version opens without a connection');
 
+  // Right after an update the site can mix two versions: a mix is never kept,
+  // and a start that fails tries again by itself.
+  await up();
+  const y = await b.newContext(), q = await y.newPage(), one = path.join(site, 'version.json'), good = fs.readFileSync(one);
+  fs.writeFileSync(one, good + ' ');
+  await q.goto(url); await q.waitForSelector('html[data-app=on]', { state: 'attached', timeout: 40000 });
+  await wait(9000);
+  say(await q.evaluate(async () => window.ptk.offline === 'no' && !(await navigator.serviceWorker.getRegistration())?.active), 'a mix of two versions isn’t kept');
+  fs.writeFileSync(one, good);
+  await q.reload();
+  say(await until(() => q.evaluate(() => window.ptk.offline === 'yes')), 'and the whole one is, next time');
+  await y.close();
+  const z = await b.newContext({ serviceWorkers: 'block' }), w = await z.newPage();
+  let mixed = 1;
+  await w.route('**/main.dart.mjs', async r => mixed-- > 0 ? r.fulfill({ contentType: 'text/javascript', body: 'export const compileStreaming = async () => { throw new WebAssembly.LinkError("mix"); }; export const instantiate = compileStreaming;' }) : r.continue());
+  await w.goto(url);
+  say(await w.waitForSelector('html[data-app=on]', { state: 'attached', timeout: 25000 }).then(() => true, () => false) && mixed < 0, 'a start with a mix tries again by itself');
+  await z.close(); await down();
+
   // A connection that never answers (a train, a hotel): not held up for long.
   await x.setOffline(false);
   const mute = net.createServer(() => {}).listen(port);

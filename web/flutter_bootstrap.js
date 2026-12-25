@@ -9,8 +9,17 @@
 const dropFirstPicture = () => document.getElementById('ff')?.remove();
 window.addEventListener('flutter-first-frame', () => {
   document.documentElement.dataset.app = 'on';
+  sessionStorage.removeItem('ptk.again');
   setTimeout(dropFirstPicture, 20000);
 }, { once: true });
+// For a minute after an update the site can answer with files of two versions,
+// and then the app can't start: try again, twice at most.
+window.addEventListener('unhandledrejection', () => {
+  const n = +(sessionStorage.getItem('ptk.again') || 0);
+  if (document.documentElement.dataset.app === 'on' || n > 1) return;
+  sessionStorage.setItem('ptk.again', n + 1);
+  setTimeout(() => location.reload(), 4000);
+});
 _flutter.loader.load({
   onEntrypointLoaded: async (engineInitializer) => {
     const appRunner = await engineInitializer.initializeEngine();
